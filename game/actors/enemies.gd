@@ -166,7 +166,7 @@ func apply_state(d: Dictionary) -> void:
 		if by_id.has(eid):
 			for id in d.recent[eid]: by_id[eid].last_hit[id] = World.I.gt - d.recent[eid][id]
 	for i in camps.size(): var c: Array = d.camps.get(i, [0, 0]); camps[i].left = c[0]; camps[i].fell = c[1]
-	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.wave = d.boss.get("wave", 1 if d.boss.phase == 1 else 2); boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell); boss.reseal(d.boss.get("seal", []))
+	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.wave = d.boss.get("wave", 1 if d.boss.phase == 1 else 2); boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell); boss.reseal(d.boss.get("seal", [])); boss.ploy.restore(d.boss.get("ploy", []))
 
 func take_over() -> void:
 	for e in units: e.vel = Vector3.ZERO; e.target = null; e.hp = e.hpf * e.maxhp
@@ -234,7 +234,9 @@ func _roll(e: Enemy, id: int, wx: Dictionary, near := true) -> Dictionary:
 	var got: Dictionary
 	if e.boss:
 		if e.type == Geo.DAIS.boss: got = Loot.lady(rng, Floors.pay(Geo.DAIS.b))
-		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.worth(Geo.boss_level(e.type)), Geo.arena(e.type).b)
+		elif Geo.GUEST.has(e.type):
+			var lv := Floors.worth(Geo.boss_level(e.type)); var at: int = Geo.arena(e.type).b; got = (e as Persona).spoils(rng, lv, at); got.gold *= Loot.DARE
+			if rng.randf() < Loot.DARE - 1.0: got.items.append_array((e as Persona).spoils(rng, lv, at).items)
 		else:
 			var sig: String = BossDB.B[e.type].sig
 			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance

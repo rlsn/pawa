@@ -202,6 +202,7 @@ func _cone(p: Combat.Proj) -> void:
 func _blow_back(p: Combat.Proj, far: float) -> void:
 	var z := Combat.Zone.new(); z.c = p.c; var n := 0
 	for q in Combat.I.projs: if not q.dead and q.c.team == 1 and Melee._within(q.pos, q.r, p.pos, p.dirv, far, p.d.wide + 20.0): Combat.I._bounce_back(q, z); q.dmg *= p.c.dm; q.xd *= p.c.dm; n += 1
+	Jinx.bat(p.pos, p.dirv, far, p.d.wide + 20.0)
 	if Barrage.I: n += Barrage.I.bat(p.pos, p.dirv, far, p.d.wide + 20.0).size()
 	if n > 0 and mine(p.c): Fx.word(p.pos + Vector3.UP * 1.4, Loc.t("Returned!"), Color("ffd23f"), true)
 

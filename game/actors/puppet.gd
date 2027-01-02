@@ -19,6 +19,7 @@ var got := false
 var age := 0.0                 # seconds since they last said where they are
 var gliding := false
 var raised := 0.0              # seconds in which their own game may still say they are down: we have just got them up
+var curse := Curse.new(self)   # what a boss has put on them
 var help_id := 0               # whom, so the count starts over with the next one
 var help_t := 0.0              # how long they have been getting somebody up
 
@@ -66,3 +67,4 @@ func _process(dt: float) -> void:
 	rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
 	Emote.step(self, dt)
 	rig.animate(dt, velocity.length() if rig.under else Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)
+	curse.step(dt); rig.visible = true; curse.show(dt, Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y)

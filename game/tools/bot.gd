@@ -10,7 +10,7 @@ var blind := DisplayServer.get_name() == "headless"      # no pictures and no mo
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
-	seed(3); Enemies.I.rng.seed = 3
+	seed(3); Enemies.I.rng.seed = 3; Ploy.pace = scene.begins_with("pace")      # the other scenes do not have 200 seconds for a boss
 	Game.me_file = "user://test_%s_me.json" % scene; Game.world = ""; Game.worlds.open("user://test_%s/" % scene); for id in Game.worlds.all.keys(): Game.worlds.erase(id)      # never the worlds of whoever sits here
 	Game.reset_profile(); if scene != "starters": Game.powers = [Power.classic(false), Power.classic(true)]      # the scenes count on these
 	if scene != "maps": get_parent().ui.menu.lobby.fresh_map = false      # and on places of the classic map
@@ -1477,6 +1477,167 @@ func s_acts5() -> void: await _acts(5)
 func s_acts6() -> void: await _acts(6)
 func s_acts7() -> void: await _acts(7)
 func s_acts8() -> void: await _acts(8)
+func s_ploys0() -> void: await _ploys(0)
+func s_ploys1() -> void: await _ploys(1)
+func s_ploys2() -> void: await _ploys(2)
+func s_ploys3() -> void: await _ploys(3)
+func _ploys(part: int) -> void:
+	## The set pieces of the bosses, see Ploy: whoever does what they ask for gets the opening, in both phases, and whoever does nothing does not. PLOY=hoa: only this one.
+	Enemies.I.paused = true; P.god = true; P.max_hp = 1e6; P.hp = 1e6; seed(part + 3); var ids: Array = Ploy.K.keys(); ids = range(ids.size()).filter(func(i): return i % 4 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	Engine.max_physics_steps_per_frame = 32
+	if part == 0: check("every world boss has one", Boss.ACTS.keys().all(func(k): return Ploy.K.has(k) or Geo.GUEST.has(k) or k == "claude"))
+	for id in ids:
+		_haste(1); var b: Boss = await _ploy_at(id); _haste(6)
+		for ph in [1, 2]: for does in ([true, false] if ph == 1 else [true]):
+			b.phase = ph; b.hp = b.maxhp * (0.8 if ph == 1 else 0.3); b.queue.clear(); b.open_t = 0.0; b.reel_t = 0.0; b.act_cd = 99.0; b.trick_t = 99.0; b.wave = 3; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b._act("mode", [""]); if not id in Boss.SNAKES: b.position = b.arena
+			P.global_position = b._gnd(b.arena + Vector3(0, 0, 13)) + Vector3.UP * 0.3; P.velocity = Vector3.ZERO; await get_tree().physics_frame; var h0 := b.hp; var list := Enemies.I.list.size(); b.ploy.begin(); var t := 0.0; var long: float = b.ploy.secs; var stand := P.global_position
+			while b.ploy.on and t < long + 2.0:
+				await get_tree().physics_frame; t += 1.0 / 60.0; b.act_cd = 99.0; P.down = false; P.hp = P.max_hp; P.velocity = Vector3.ZERO
+				if does: _ploy_do(b, t)
+				else: P.global_position = stand; if id == "gridlock": b.ploy.works.map(func(w): w.put(b.arena + Vector3(0, -40, 0)))      # nobody gets lucky
+			var tag := "%s %d" % [id, ph]; await get_tree().physics_frame
+			if does: check("%s: answered after %.1f s, and it is wide open" % [tag, t], b.open_t > 0.0 and b.armor_at(Vector3.ZERO) > 1.9 and t < long); check("  it reels for a moment", b.reel_t > 0.0)
+			else: check("%s: nobody does anything for %.1f s, and it has recovered (%.1f%%)" % [tag, t, (b.hp - h0) / b.maxhp * 100.0], b.open_t <= 0.0 and b.hp > h0 + b.maxhp * 0.015 and b.hpf <= b.bars()[ph - 1] + 0.01)
+			check("  nothing is left behind", b.ploy.works.is_empty() and b.ploy.suns.is_empty() and Enemies.I.list.size() == list and Enemies.I.by_id.keys().all(func(k): return k < 70000))
+		b.ploy.begin(); await get_tree().physics_frame; Enemies.I.despawn(b); await get_tree().physics_frame; await get_tree().physics_frame; check("  gone in the middle of it: nothing stays", Enemies.I.list.all(func(e): return is_instance_valid(e) and not e is Work) and Enemies.I.by_id.keys().all(func(k): return k < 70000)); Combat.I.clear()
+	_haste(1); Enemies.I.clear(); Combat.I.clear()
+func _ploy_at(id: String) -> Boss:
+	Enemies.I.clear(); Combat.I.clear(); var r := Geo.HIDDEN.map(func(h): return h.boss).find(id) + 1; var c: Vector3
+	if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
+	else: var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
+	await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); await _hear_out(b); return b
+func _ploy_hit(w: Work, part := 1.0) -> void: if is_instance_valid(w) and Enemies.I.by_id.get(w.eid) == w: Enemies.I._on_hit(P.pid, [[[w.eid, w.maxhp * part * w.armor_at(w.center()), 0, Vector3.ZERO, 0]]])
+func _ploy_do(b: Boss, t: float) -> void:
+	## Somebody who knows what to do, and gets everywhere at once.
+	var p := b.ploy; var l := p.works.filter(func(w): return is_instance_valid(w) and not w.dead and not w.spent and not w.down)
+	match b.type:
+		"hoa", "terms", "deepfake", "innerpeace", "burnrate": if t > 1.0: for w in l: _ploy_hit(w, 0.02)
+		"bluescreen": if t > 1.0: for w in l: if w.kind == "glad": _ploy_hit(w, 0.05)
+		"hermit": for w in l: if not w.back and w.went > w.fly[2] * 0.5: _ploy_hit(w, 0.01)
+		"oldgrowth": if not p.suns.is_empty(): P.global_position = p.suns[0][0] + Vector3.UP * 0.2
+		"headhunter", "gridlock": if not l.is_empty(): var u: Vector3 = l[0].global_position - b.global_position; u.y = 0.0; P.global_position = b._gnd(l[0].global_position + u.normalized() * 3.5) + Vector3.UP * 0.2
+		"meltdown", "abszero": if not l.is_empty(): P.global_position = l[0].global_position + Vector3(1.0, 0.2, 0)
+		"legacy":
+			var mine := l.filter(func(w): return w.by_pid == P.pid); var free := l.filter(func(w): return w.kind == "disk" and w.by_pid == 0); var drive := l.filter(func(w): return w.kind == "drive")
+			if not mine.is_empty(): P.global_position = drive[0].global_position + Vector3(1.5, 0.2, 0)
+			elif not free.is_empty(): P.global_position = free[0].global_position + Vector3(0.5, 0.2, 0)
+		"algorithm": P.global_position = p.by_no(p.order[int(p.have)]).global_position + Vector3.UP * 0.3 if p.run == "go" and p.have < p.order.size() and int(t * 4.0) % 2 == 0 else b._gnd(b.arena)
+func s_pace0() -> void: await _pace(0)
+func s_pace1() -> void: await _pace(1)
+func s_pace2() -> void: await _pace(2)
+func s_pace3() -> void: await _pace(3)
+func s_pace4() -> void: await _pace(4)
+func s_pace5() -> void: await _pace(5)
+func s_pace6() -> void: await _pace(6)
+func s_pace7() -> void: await _pace(7)
+func _pace(part: int) -> void:
+	## How long does a fight take? PACE=99: somebody who does 99 times the damage such a boss is made for. PLOY=hoa,lucia: against whom. Nobody gets below Ploy.LEAST.
+	Story.wake(); Story.begin(); P.god = true; P.max_hp = 1e6; P.hp = 1e6; seed(part + 9); var ids: Array = Boss.ACTS.keys().filter(func(k): return k != "claude"); ids = range(ids.size()).filter(func(i): return i % 8 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	var k := float(OS.get_environment("PACE")) if OS.has_environment("PACE") else 1e9
+	for id in ids:
+		_haste(1); Enemies.I.paused = false; Game.practice = false; var b: Boss = await _ploy_at(id); Engine.time_scale = 16.0; Engine.physics_ticks_per_second = 640; Engine.max_physics_steps_per_frame = 64; Net.on("espray", func(_f, _a): pass); var dps: float = b.maxhp / 180.0 * k; var t := 0.0; var safe := 0.0; var cards := 0; var ploys := 0; var was := false; var on_t := 0.0; var long := 0.0
+		while is_instance_valid(b) and not b.dead and t < 420.0 and not (b is Persona and b.bow_t >= 0.0):
+			await get_tree().physics_frame; var dt := get_physics_process_delta_time(); t += dt; P.down = false; P.hp = P.max_hp; P.velocity = Vector3.ZERO; P.global_position = b._gnd(b.arena + Vector3(sin(t * 0.3), 0, cos(t * 0.3)) * 14.0) + Vector3.UP * 0.3
+			for e in Enemies.I.units.duplicate(): if not e.boss: Enemies.I._remove(e)
+			if b.ploy.on: safe += dt; on_t += dt; long = maxf(long, on_t)
+			else: on_t = 0.0
+			if b.ploy.on and not was: cards += int(b.ploy.card); ploys += int(not b.ploy.card)
+			if get_tree().paused: get_tree().paused = false      # a choice has come up: the last one is down
+			if on_t > 25.0: check("  it ends (%s, %.1f s left, alive %d, away %.1f, intro %.1f, player %.0v boss %.0v arena %.0v)" % [b.ploy.card, b.ploy.left, b._alive().size(), b.away, b.intro, P.global_position, b.position, b.arena], false); break
+			was = b.ploy.on; b.struck(dps * dt, 0); b.take(dps * dt * b.armor_at(b.center()), 0, Vector3.ZERO, P.pid)
+		print("PACE %-12s x%-5s %.0f s, %.0f of them safe in %d spell cards and %d set pieces, the longest %.0f s" % [id, str(k), t, safe, cards, ploys, long]); check("%s: no fight is over sooner than %d s (%.0f)" % [id, int(Ploy.LEAST), t], t >= Ploy.LEAST - 1.0 and t < 419.0); check("  and never safe for more than 20 s", long <= 20.3)
+		Enemies.I.clear(); Combat.I.clear(); Game.boss = null; Game.boss_changed.emit()
+	_haste(1)
+
+func s_ployhost() -> void:
+	## Pairs with s_ployjoin: a friend comes while a boss is in the middle of it, and answers it. The host only watches.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; Enemies.I.paused = true; var b: Boss = await _ploy_at("hoa"); b.act_cd = 999.0; b.trick_t = 999.0; b.hp = b.maxhp * 0.9; b.hpf = 0.9; b.ploy.begin(); b.ploy.left = 90.0; await get_tree().physics_frame; var three := b.ploy.works.size(); Enemies.I._on_hit(P.pid, [[[b.ploy.works[0].eid, b.ploy.works[0].maxhp * 0.5, 0, Vector3.ZERO, 0]]])
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 40.0)); var pid: int = Game.puppets.keys()[0]
+	check("they break every toolbox", await _until(func(): return b.ploy.have >= three or not b.ploy.on, 30.0)); check("and it is wide open", await _until(func(): return not b.ploy.on and b.open_t > 0.0, 3.0))
+	await _until(func(): return b.open_t <= 0.0, 9.0); var h := b.hp; b.ploy.cast(10.0); check("a spell card runs its ten seconds", await _until(func(): return not b.ploy.on, 13.0)); check("  and nobody has hurt it", is_equal_approx(b.hp, h)); Enemies.I.despawn(b); await wait(1.0)
+	b = await _ploy_at("meltdown"); b.act_cd = 999.0; b.trick_t = 999.0; go(b.arena.x + 30.0, b.arena.z + 40.0); b.ploy.begin(); b.ploy.left = 60.0; check("the friend alone closes every valve", await _until(func(): return not b.ploy.on and b.open_t > 0.0, 50.0)); await wait(1.0); check("the friend leaves", await _until(func(): return not Game.puppets.has(pid), 20.0))
+func s_ployjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; var ar: Dictionary = Geo.arena("hoa"); go(ar.p.x, ar.p.y + 18.0); check("the boss is there", await _until(func(): return Game.boss != null, 10.0)); var b: Boss = Game.boss
+	check("in the middle of it, for whoever comes late too", await _until(func(): return b.ploy.on and not b.ploy.card, 5.0)); check("  with its toolboxes (%d)" % b.ploy.works.size(), b.ploy.works.size() >= 3); check("  the first is half broken", b.ploy.works[0].hpf < 0.6); check("  and nothing can hurt it", b.sealed()); await wait(0.5)
+	for w in b.ploy.works.duplicate(): if is_instance_valid(w): Net.to_host("ehit", [[[w.eid, w.maxhp * 3.0, 0, Vector3.ZERO, 0]]]); await wait(0.7)
+	check("they are gone here as well", await _until(func(): return b.ploy.works.is_empty() and not b.ploy.on, 5.0)); check("  and it is wide open", b.open_t > 0.0 and b.open_k == Ploy.OPEN)
+	check("then the spell card", await _until(func(): return b.ploy.on and b.ploy.card, 15.0)); check("  which shoots here too", await _until(func(): return Barrage.here().count() > 20, 5.0)); for i in 5: Net.to_host("ehit", [[[b.eid, 500.0, 0, Vector3.ZERO, 0]]]); await wait(0.3)
+	await _until(func(): return not b.ploy.on, 12.0); ar = Geo.arena("meltdown"); go(ar.p.x + 8.0, ar.p.y + 18.0); check("the next boss", await _until(func(): return Game.boss != null and Game.boss.type == "meltdown" and Game.boss.ploy.on, 30.0)); b = Game.boss; var t := 0.0
+	while b.ploy.on and t < 45.0:
+		var l := b.ploy.works.filter(func(w): return is_instance_valid(w) and not w.dead and not w.spent); if not l.is_empty(): P.global_position = l[0].global_position + Vector3(1.0, 0.3, 0); P.velocity = Vector3.ZERO
+		await get_tree().physics_frame; t += get_physics_process_delta_time()
+	check("the valves are closed here too", not b.ploy.on and b.open_t > 0.0); await wait(1.0); Net.leave() if Net.has_method("leave") else get_parent().quit()
+
+func s_curses() -> void:
+	## Everything a boss can put on you that takes no health: does it do what it says, does it end, and is there a way out of it? And the perks against it.
+	Enemies.I.paused = true; Story.wake(); P.bot = {"x": 1}; var c := P.curse; go(0, 330); await wait(0.5); equip(0, ["spark"]); equip(1, ["spark"]); var fresh := func(): c.clear(); c.rest.clear(); c.calm = 0.0; c.sly = 0.0; P.iframe = 0.0; P.dashes = 2.0; P.dash_t = 0.0; P.velocity = Vector3.ZERO; P.bot = {"x": 1}; P.hp = P.max_hp
+	var moved := func(keys: Dictionary, s := 0.5) -> Vector3: var a := P.global_position; P.bot = keys.merged({"x": 1}); await wait(s); P.bot = {"x": 1}; return P.global_position - a
+	check("every one has a picture", Curse.K.values().all(func(q): return Icons.ART.has(q[2]))); fresh.call(); P.yaw = 0.0; var d: Vector3 = await moved.call({Game.KEYS.fwd[0]: true}); check("on your own feet: %.1f m" % -d.z, d.z < -1.5)
+	c.take("root"); d = await moved.call({Game.KEYS.fwd[0]: true}); check("root: feet stick (%.2f m)" % d.length(), d.length() < 0.15 and c.has("root")); P._dash(); check("  a dash tears loose", not c.has("root")); await wait(0.3)
+	check("  and not straight away again", not c.can("root") and not c.can("hex") and c.can("lag")); fresh.call(); c.take("dizzy"); d = await moved.call({Game.KEYS.fwd[0]: true}); check("dizzy: forward is back (%.1f m)" % d.z, d.z > 1.5)
+	fresh.call(); await wait(0.4); c.take("cling"); P.jbuf = 0.12; await get_tree().physics_frame; await get_tree().physics_frame; check("grounded: no jump", P.velocity.y < 1.0); P._dash(); check("  but a dash", P.dash_t > 0.0); await wait(0.4)
+	fresh.call(); c.take("heavy"); P._dash(); check("heavy: no dash", P.dash_t <= 0.0 and P.dashes >= 2.0); fresh.call(); await wait(0.3); P.jbuf = 0.12; await get_tree().physics_frame; await get_tree().physics_frame; check("  without it you do jump", P.velocity.y > 1.0); await wait(1.0)
+	fresh.call(); P.last_hand = 1; c.take("mute"); P.fire_t = 9.0; P.bot = {"fire1": true}; await wait(0.5); check("silence: the one you used last says nothing", P.fire_t > 9.0 and P.trouble[1].k == "mute"); P.bot = {"fire0": true}; await wait(0.5); check("  the other one still works", P.fire_t < 1.0)
+	fresh.call(); c.take("hex"); await wait(0.2); check("hex: an animal", is_instance_valid(c.beast) and c.beast.visible and not P.rig.visible); await snap(); P.fire_t = 9.0; P.bot = {"fire0": true}; await wait(0.3); check("  has no powers", P.fire_t > 9.0); await _until(func(): return not c.has("hex"), 4.0); await wait(0.2); check("  and is you again", c.beast == null and P.rig.visible)
+	fresh.call(); c.take("wilt"); P.hp = 50.0; P.heal(20.0, false); check("no healing", is_equal_approx(P.hp, 50.0)); Game.drinks.cola = 2; Game.drink("cola"); check("  a drink ends it, and works", not c.has("wilt") and P.hp > 90.0)
+	fresh.call(); var p: Power = Game.powers[0]; p.wait_rech = 2.0; c.take("lag"); await wait(1.0); check("slow recharge: half as fast (%.2f left)" % p.wait_rech, absf(p.wait_rech - 1.5) < 0.12)
+	fresh.call(); var far := World.I.env.fog_depth_end; c.take("blind"); await wait(1.2); if not blind: check("short sight: %.0f m instead of %.0f" % [World.I.env.fog_depth_end, far], World.I.env.fog_depth_end < 20.0); await snap(); await _until(func(): return not c.has("blind"), 6.0); await wait(1.0); if not blind: check("  and back", World.I.env.fog_depth_end > far * 0.8)
+	fresh.call(); P.iframe = 0.5; check("a dash goes through it", not c.take("root")); fresh.call(); c.take("root"); c.take("wilt"); P._die(); check("whoever is down has nothing left", c.on.is_empty()); P._get_up(1.0)
+	var keep := Game.perks; fresh.call(); Game.perks = ["sick"]; Game.touch(); c.take("lag"); check("Sick Note: half as long", is_equal_approx(c.full.lag, 3.5)); fresh.call(); Game.perks = ["spam"]; Game.touch(); check("Spam Filter: the first does nothing", c.take("root") and c.on.is_empty()); c.rest.clear(); c.take("root"); check("  the second does", c.has("root"))
+	fresh.call(); Game.perks = ["grudge"]; Game.touch(); var k := Game.dmg_mult(); c.take("root"); check("Hard Feelings: not yet", is_equal_approx(Game.dmg_mult(), k)); c.lift("root"); check("  now", is_equal_approx(Game.dmg_mult(), k * Curse.CROSS_K)); fresh.call(); Game.perks = ["comp"]; Game.touch(); P.hp = 50.0; P.dashes = 0.5; c.take("lag"); check("Hazard Pay: %.0f HP and a dash" % P.hp, P.hp > 55.0 and P.dashes >= 1.5); Game.perks = keep; Game.touch(); fresh.call()
+func s_jinxes0() -> void: await _jinxes(0)
+func s_jinxes1() -> void: await _jinxes(1)
+func s_jinxes2() -> void: await _jinxes(2)
+func _jinxes(part: int) -> void:
+	## What every boss sends out that does not hurt: does it get hold of somebody who does nothing, can it be shot down, and is it all gone afterwards?
+	Story.wake(); Story.begin(); Enemies.I.paused = true; P.max_hp = 1e6; P.hp = 1e6; var all: Array = Boss.ACTS.keys().filter(func(k): return k != "claude"); check("everybody has some", all.all(func(k): return Jinx.OF.has(k) and Jinx.OF[k].all(func(q): return Curse.K.has(q[0])))); var c := P.curse; var ids: Array = Jinx.OF.keys(); ids = range(ids.size()).filter(func(i): return i % 3 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	for id in ids:
+		if not all.has(id): check("%s is somebody" % id, false); continue
+		_haste(3); var b: Boss = await _ploy_at(id); var say := []
+		for q in Jinx.OF[id]:
+			b.queue.clear(); b.act_cd = 99.0; b.trick_t = 99.0; b.heat = 1.0; c.clear(); c.rest.clear(); c.calm = 0.0; P.iframe = 0.0; var from := b._gnd(b.arena + Vector3(0, 0, 12)) + Vector3.UP * 0.3; P.global_position = from; P.velocity = Vector3.ZERO; b.target = P; Jinx.cast(b, q[0], q[1]); var n := Jinx.live.size(); var t := 0.0; await wait(0.6); await snap()
+			while t < 6.5 and not c.has(q[0]):
+				await get_tree().physics_frame; t += get_physics_process_delta_time(); b.act_cd = 99.0; b.trick_t = 99.0; P.velocity = Vector3.ZERO; if q[1] != "ring": P.global_position = from
+				else: var near := Jinx.live.filter(func(j): return j.vel != Vector3.ZERO); if not near.is_empty() and t > 0.5: P.global_position = near[0].global_position - Vector3.UP * 0.95
+			say.append("%s %s x%d %.1f s" % [q[0], q[1], n, t]); check("%s: %s gets you (%s, %d)" % [id, q[0], q[1], n], c.has(q[0])); Jinx.wipe(b); check("  all gone", Jinx.live.is_empty())
+		if part == 0 and id == ids[0]: c.clear(); c.rest = {"mute": 99.0}; Jinx.cast(b, "mute", "orb"); await wait(0.9); var n := Jinx.live.size(); var j: Jinx = Jinx.live[0]; var z := j.global_position; Combat.I.shoot(Player.ctx([0, [], z, Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P), Tricks.bullet(["pulse", 0], 1.0, 5.0, 3.0), z, Vector3.UP, 0); await wait(0.15); check("one can be shot down (%d of %d left)" % [Jinx.live.size(), n], Jinx.live.size() < n)
+		print("JINX %-12s %s" % [id, ", ".join(say)]); Jinx.cast(b, "lag", "pool"); Enemies.I.clear(); await get_tree().process_frame; await get_tree().process_frame; check("  nothing outlives it", Jinx.live.is_empty()); Combat.I.clear(); Game.boss = null; Game.boss_changed.emit()
+	_haste(1)
+
+func s_carddance0() -> void: await _carddance(0)
+func s_carddance1() -> void: await _carddance(1)
+func s_carddance2() -> void: await _carddance(2)
+func s_carddance3() -> void: await _carddance(3)
+func _carddance(part: int) -> void:
+	## The same as _dance for the spell cards: hits in ten seconds, standing and walking, as deep as it gets. She is at ten seconds of ladydance. DANCE_LEVEL as there.
+	Story.wake(); Enemies.I.paused = true; P.max_hp = 1e6; P.hp = 1e6; seed(part + 5); var lv := float(OS.get_environment("DANCE_LEVEL")) if OS.has_environment("DANCE_LEVEL") else 10.0; var ids: Array = Spellcard.NAME.keys(); ids = range(ids.size()).filter(func(i): return i % 4 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	for id in ids:
+		_haste(1); var b: Boss = await _ploy_at(id); var from := P.global_position; var mid := b.arena; b.edge = Tricks.press(lv); b.heat = Tricks.heat(lv); b.rush = Floors.rush(lv); _haste(6); Engine.max_physics_steps_per_frame = 32; Barrage.here().set_process(false); var out := []; b.phase = 2; b.wave = 3
+		for go_ in 4:      # three places to stand in, one may be behind a rock, and then walking
+			var still: bool = go_ < 3; b.queue.clear(); Combat.I.clear(); Barrage.I.wipe(); b.trick_t = 99.0; b.act_cd = 99.0; b.target = P; if not id in Boss.SNAKES: b.position = mid
+			P.global_position = b._gnd(mid + (from - mid).rotated(Vector3.UP, go_ * TAU / 3.0)) + Vector3.UP * 0.3 if go_ in [1, 2] else from; P.velocity = Vector3.ZERO; P.shaken = 0.0; P.iframe = 0.0; P.bot = {"x": 1}; await get_tree().physics_frame; b.ploy.cast(14.0); b.act_cd = 99.0; out.append(await _dodge(14.0, still, mid, Geo.arena(id).r * 0.8)); b.ploy.finish(-1)
+		print("CARD %-12s level %2d: in ten seconds standing %.1f hits %s, walking %.1f, %4d in the air at most" % [id, int(lv) + 1, (out[0][0] + out[1][0] + out[2][0]) / 4.2, out.slice(0, 3).map(func(o): return o[0]), out[3][0] / 1.4, maxi(out[0][1], out[3][1])]); check("%s is loud enough" % id, maxi(out[0][1], out[3][1]) > 60)
+	_haste(1); Barrage.I.set_process(true); Enemies.I.clear(); Combat.I.clear()
+func s_ploylook() -> void:
+	## For the eye. PLOY=hoa,hermit: the set piece of each, what it sends out that does not hurt, and its spell card.
+	P.god = true; Story.wake(); Enemies.I.paused = true; World.I.tod = 0.42; P.bot = {"x": 1}
+	for id in OS.get_environment("PLOY").split(","):
+		var b: Boss = await _ploy_at(id); b.wave = 3; b.heat = 1.0; var at := b._gnd(b.arena + Vector3(0, 0, 21)) + Vector3.UP * 0.3
+		for what in ([0, 1] if Ploy.K.has(id) else [1]) + [2, 3]:
+			b.queue.clear(); Combat.I.clear(); Barrage.here().wipe(); P.curse.clear(); P.curse.rest.clear(); P.curse.calm = 0.0; P.global_position = at; b.target = P; var t := 0.0
+			match what:
+				0: b.ploy.begin()
+				1, 2: var q: Array = Jinx.OF[id][what - 1]; Jinx.cast(b, q[0], q[1])
+				3: b.ploy.cast(12.0)
+			while t < [3.4, 1.3, 1.3, 7.0][what]: await get_tree().process_frame; t += get_process_delta_time(); b.act_cd = 99.0; b.trick_t = 99.0; P.hp = P.max_hp; face(b.center().lerp(b.arena + Vector3.UP * 3.0, 0.5))
+			if what in [1, 2]: P.curse.take(Jinx.OF[id][what - 1][0]); await wait(0.35)
+			await snap(); if b.ploy.on: b.ploy.finish(-1)
+			Jinx.wipe(b)
+		Enemies.I.clear(); Game.boss = null; Game.boss_changed.emit(); Combat.I.clear(); Barrage.here().wipe()
+
 func _acts(part: int) -> void:
 	## Every attack of two bosses, as deep as it gets, against somebody who stands still: does it happen, does it fit in, can it be seen coming? How much it hurts is for people to judge. PAWA_EDGE=0: as at home.
 	## The Gridlock marks where it breaks the surface half a second ahead, see s_answers.

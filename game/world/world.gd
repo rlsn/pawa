@@ -1101,6 +1101,7 @@ func _process(dt: float) -> void:
 	dome.position = cam_pos
 	if realms.here > 0: realms.shade(self, dt, top, hor)
 	if Terrace.I: Terrace.I.shade(self, dt)
+	if Game.player: Game.player.curse.fog(env)
 	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
 

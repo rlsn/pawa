@@ -85,6 +85,10 @@ for x in re.findall(STR, re.search(r"TIPS := \[(.*?)\]\n", read("ui/load_ui.gd")
 for x in re.findall(r'\["\w+", "([^"]+)", \[', read("ui/hud.gd")): add(x, "first steps")
 for f in sorted(os.listdir(os.path.join(ROOT, "actors/cast"))):      # what is written on their things stays as it is, like on a shop sign
     if f.endswith(".gd"): [keys.pop(x, None) for x in re.findall(r"Guise\.word\(\w+, " + STR, read(f"actors/cast/{f}"))]
+for x in sum(map(list, re.findall(r'": \[' + STR + ", " + STR, re.search(r"const K := \{(.*?)\n\}", read("actors/ploy.gd"), re.S)[1])), []): add(x, "set piece")
+card = read("actors/spellcard.gd")
+for x in re.findall(r'": ' + STR, re.search(r"const NAME := \{(.*?)\n\}", card, re.S)[1]) + re.findall(r"const OWN := " + STR, card) + re.findall(r"Spellcard\.title\(b\.type\), " + STR, read("actors/ploy.gd")): add(x, "spell card")
+for x in sum(map(list, re.findall(r'": \[' + STR + ", " + STR, re.search(r"const K := \{(.*?)\n\}", read("actors/curse.gd"), re.S)[1])), []): add(x, "ailment")
 lady = read("actors/lady.gd")
 for x in re.findall(r'": \[' + STR + r", \[", re.search(r"const CARDS := \{(.*?)\n\}", lady, re.S)[1]) + re.findall(STR, re.search(r"const ACT_NAME := (.*)", lady)[1]): add(x, "lady")
 menu = read("ui/menu_ui.gd")

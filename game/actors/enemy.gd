@@ -180,6 +180,7 @@ func armor_at(p: Vector3) -> float:
 	return 1.0
 func reflects(_p, _at: Vector3) -> bool: return false
 func sealed() -> bool: return false      # nothing gets through, see Boss
+func guard_word() -> String: return ""      # and what it says then
 func _left(h: float) -> float: return h      # what is left of its health after a hit
 func ruled(at: Vector3, c: Dictionary, by: String) -> float:
 	## What the rules of a floor make of a hit. Asked on the shooter's own machine, like armor_at().

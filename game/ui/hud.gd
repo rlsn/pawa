@@ -173,7 +173,7 @@ func _vitals(S: Vector2, p: Player) -> void:
 	var nw := Kit.text(self, o + Vector2(14, 24), Kit.num(ceilf(p.hp)), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ " + Kit.num(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
 	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), (Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5)) if p.no_dash > 0.4 or fmod(p.no_dash, 0.2) > 0.1 else Kit.RED, 3.0)
-	_ails(o + Vector2(0, -96), p)      # over the drinks
+	_ails(o + Vector2(0, -96), p); _curses(S, p)      # over the drinks
 	var px := o.x + w + 26
 	for q in [["block", p.fx.shield_cd, PerkFx.SHIELD_CD, Color("6ab8ff")], ["insure", p.insure_cd, 180.0, Kit.SUN]]:      # what will save you, and how soon
 		if not Game.has(q[0]): continue
@@ -211,7 +211,7 @@ func _states(e: Enemy, at: Vector2, sz: float) -> void:
 	var l := states(e); var x := at.x - (l.size() * (sz + 3.0) - 3.0) * 0.5
 	for id in l: var r := Rect2(x, at.y - sz, sz, sz); Kit.box(self, r, Color(Kit.INK, 0.9), Color.WHITE if id == "cryo" else Color(0, 0, 0, 0), 2, 5); draw_texture_rect(Icons.tex(id), r.grow(-2), false); x += sz + 3.0
 
-const TROUBLE := {"mana": ["Not enough mana", Color("ff8a5c")], "cond": ["Its condition does not hold", Color("c77dff")], "none": ["No shot in this cast", Color("ff8a5c")], "spent": ["No charges left", Color("ff8a5c")]}
+const TROUBLE := {"mute": ["Silenced", Color("c77dff")], "hex": ["Hexed", Color("ff8af0")], "mana": ["Not enough mana", Color("ff8a5c")], "cond": ["Its condition does not hold", Color("c77dff")], "none": ["No shot in this cast", Color("ff8a5c")], "spent": ["No charges left", Color("ff8a5c")]}
 func _mood(i: int) -> Array:
 	## Why nothing came out just now: [text, colour]. Recharging needs no words, the arc at the crosshair shows it.
 	var q: Dictionary = Game.player.trouble[i]
@@ -609,9 +609,10 @@ func _boss_bar(S: Vector2) -> void:
 		var left := b.bars().size() - b.phase; for q in b.bars().size() - 1: Kit.stop(self, o + Vector2(w - 6.0 - q * 20.0, -9), 8.0, col, 1.0 if q < left else 0.0)
 	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
 	if b.shell_t > 0.0: var sh := Loc.t("Shell: shots are turned away, damage down to 12%"); var sw := Kit.width(sh, 15, "bold") + 24.0; Kit.box(self, Rect2(S.x * 0.5 - sw * 0.5, o.y - 1, sw, 23), Kit.INK, Color("ffe27a"), 2, 7); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), sh, 15, Color("ffe27a"), "bold", 1)
-	var all := Floors.seals(b.type); for i in range(b.broken + int(b.sealed()), all.size()): var at := Floors.seal_at(i, all.size()); if at > b.line() and at <= b.bars()[b.phase - 1]: draw_rect(Rect2(o.x + w * b.bar(at) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close
-	if b.sealed() or b.open_t > 0.0: _seal(S, b, o, w)
-	_leash(S, b, o)
+	if b.ploy.on and b.seal == "": Kit.slab(self, Rect2(o, Vector2(w * full, 20)), Color("3a6f8f"), 8.0); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.t("Nothing can hurt it right now"), 15, Color("bff0ff"), "bold", 1, w - 20, 5)
+	var all := Floors.seals(b.type); for i in range(b.broken + int(b.seal != ""), all.size()): var at := Floors.seal_at(i, all.size()); if at > b.line() and at <= b.bars()[b.phase - 1]: draw_rect(Rect2(o.x + w * b.bar(at) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close
+	if b.seal != "" or b.open_t > 0.0: _seal(S, b, o, w)
+	_leash(S, b, o); _ploy(S, b, o, w)
 	# what it is casting, so you can read what is coming. In between, the module that is only won here
 	var d := _boss_build(); if d.is_empty(): return
 	var on: bool = b.casting >= 0; var pw := 18.0 + 27.0 * deck_n; var x := S.x * 0.5 - pw * 0.5; var y := o.y + 32.0
@@ -635,10 +636,25 @@ func _two_bars(l: Array, o: Vector2, w: float) -> void:
 		var r := Rect2(o + Vector2(i * (each + 16.0), 0), Vector2(each, 20)); var k: float = l[i][1]; var c: Color = l[i][2]; Kit.bar(self, r, k, c, 8.0); if k > 0.0: Kit.slab(self, Rect2(r.position + Vector2(5, 0), Vector2(each * k, 6)), Color(1, 1, 1, 0.25), 2.0)
 		Kit.text(self, Vector2(r.get_center().x, r.position.y + 16), l[i][0], 15, Color.WHITE if k > 0.0 else Color(1, 1, 1, 0.5), "bold", 1, each - 20.0, 5)
 
+func _curses(S: Vector2, p: Player) -> void:
+	## What a boss has put on you: in the middle, under the crosshair, because you have to know at once.
+	var y := S.y * 0.66
+	for k in p.curse.on:
+		var q: Array = Curse.K[k]; var s := Loc.t(q[0]); var d := Loc.t(q[1]); var a := Kit.width(s, 17, "bold"); var w := 50.0 + a + 12.0 + Kit.width(d, 15, "bold"); var r := Rect2(S.x * 0.5 - w * 0.5, y, w, 31); Kit.box(self, r, Color(Kit.INK, 0.88), q[3], 2, 9)
+		draw_texture_rect(Icons.tex(q[2]), Rect2(r.position + Vector2(9, 4), Vector2(21, 21)), false); Kit.text(self, r.position + Vector2(37, 20), s, 17, q[3], "bold"); Kit.text(self, r.position + Vector2(47 + a, 20), d, 15, Color.WHITE, "bold")
+		draw_rect(Rect2(r.position.x + 8, r.end.y - 5, (w - 16) * clampf(p.curse.on[k] / p.curse.full[k], 0.0, 1.0), 2.5), q[3]); y += 36.0
+func _ploy(S: Vector2, b: Boss, o: Vector2, w: float) -> void:
+	## Its set piece: what it is called, what to do about it, how far you are and how long you have.
+	var p := b.ploy; if not p.on or b.seal != "": return
+	var c := Color("7fe3ff"); var me: Array = p.me(); var t := Loc.t(me[1]); var tw := clampf(maxf(Kit.width(t, 17, "bold") + 32.0, 380.0), 0.0, S.x - 20.0); var r := Rect2(S.x * 0.5 - tw * 0.5, o.y + 74, tw, 62); Kit.box(self, r, Color(Kit.INK, 0.88), Color(c, 0.9), 2, 9)
+	draw_texture_rect(Icons.tex(me[2]), Rect2(r.position + Vector2(10, 7), Vector2(20, 20)), false); Kit.text(self, r.position + Vector2(36, 23), Loc.t(me[0]), 17, c, "bold", 0, tw - 110.0); Kit.text(self, r.position + Vector2(tw - 92.0, 23), Loc.f("{0} s", [ceili(maxf(p.left, 0.0))]), 16, Kit.RED if p.left < 6.0 else Color.WHITE, "bold", 2, 80.0)
+	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 44), t, 17, Color.WHITE, "bold", 1, tw - 20.0)
+	var n := ceili(p.goal); var each := (tw - 24.0 - (n - 1) * 4.0) / n; for i in n: var q := Rect2(r.position.x + 12.0 + i * (each + 4.0), r.end.y - 11.0, each, 5.0); draw_rect(q, Color(1, 1, 1, 0.16)); q.size.x *= clampf(p.have * n / p.goal - i, 0.0, 1.0); draw_rect(q, c)
+
 func _seal(S: Vector2, b: Boss, o: Vector2, w: float) -> void:
 	## What a seal wants, and how far you are.
 	var gold := Color("ffd86a"); var r := Rect2(o + Vector2(0, -3), Vector2(w, 27)); Kit.box(self, r, Kit.INK, gold, 2, 7)
-	if not b.sealed(): Kit.box(self, Rect2(r.position + Vector2(3, 3), Vector2((w - 6) * b.open_t / Boss.OPEN_T, 21)), Color(gold, 0.45), Color(0, 0, 0, 0), 0, 5); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.t("Wide open: it takes 50% more damage"), 15, Color.WHITE, "bold", 1, w - 20); return
+	if b.seal == "": Kit.box(self, Rect2(r.position + Vector2(3, 3), Vector2((w - 6) * b.open_t / (Ploy.REEL if b.open_k > 1.9 else Boss.OPEN_T), 21)), Color(gold, 0.45), Color(0, 0, 0, 0), 0, 5); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.t("Wide open: it takes twice the damage") if b.open_k > 1.9 else Loc.t("Wide open: it takes 50% more damage"), 15, Color.WHITE, "bold", 1, w - 20); return
 	var u: Array = Floors.SEALS[b.seal]; var k := clampf(b.seal_have / b.seal_goal, 0.0, 1.0); if k > 0.0: Kit.box(self, Rect2(r.position + Vector2(3, 3), Vector2(maxf((w - 6) * k, 8.0), 21)), Color(gold, 0.45), Color(0, 0, 0, 0), 0, 5)
 	draw_texture_rect(Icons.tex(u[2]), Rect2(o + Vector2(8, 0), Vector2(20, 20)), false); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.f("Sealed: {0}   {1} / {2}", [Loc.t(u[0]), int(b.seal_have), int(b.seal_goal)]), 16, Color.WHITE, "bold", 1, w - 70)
 	var t := Loc.t(u[1]); var tw := minf(Kit.width(t, 16, "bold") + 28.0, S.x - 20.0); Kit.box(self, Rect2(S.x * 0.5 - tw * 0.5, o.y + 74, tw, 28), Color(Kit.INK, 0.86), Color(0, 0, 0, 0), 0, 8); Kit.text(self, Vector2(S.x * 0.5, o.y + 93), t, 16, gold, "bold", 1, tw - 16)
@@ -714,7 +730,8 @@ static func whereabouts(q: Puppet) -> String:
 
 static func _wanted() -> Array:
 	## Where a seal sends you: the golden circle, or the helpers that hold it.
-	var b := Game.boss; if b == null or not b.sealed(): return []
+	var b := Game.boss; if b == null: return []
+	if b.seal == "": return b.ploy.marks()
 	if b.seal == "visit": return [b.spot] if b.spot.is_finite() else []
 	return b.ties.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i].center())
 

@@ -73,7 +73,7 @@ func _last() -> float: _named("offer"); var s := _a_gearly_bubble(); _act("card"
 func host_tick(dt: float) -> void:
 	super(dt); if dead or bow_t < bow_len - 1.05 or bow_t < 0.0 or left <= 0: return
 	coin_t -= dt; if coin_t > 0.0: return
-	coin_t = 0.15; left -= 1; var g := maxi(roundi(Loot.bounty(Floors.worth(Geo.boss_level(type))) * 0.08), 1); var r := {}; for id in Game.nearby(position): r[id] = {"gold": g, "items": []}
+	coin_t = 0.15; left -= 1; var g := maxi(roundi(Loot.bounty(Floors.worth(Geo.boss_level(type))) * 0.08 * Loot.DARE), 1); var r := {}; for id in Game.nearby(position): r[id] = {"gold": g, "items": []}
 	Game.prizes(_gnd(position) + Vector3.UP * 1.2, r)
 func on_act(k: String, a: Array) -> void:
 	match k:

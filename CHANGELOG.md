@@ -2,6 +2,31 @@
 
 ## 0.26.0
 
+**Every world boss asks something of you**
+- Each of the 14 world bosses and hidden bosses now has a move of its own that shooting alone does not answer. While it lasts nothing can hurt the boss. A line under its health bar says what to do and how long you have.
+- THE HOMEOWNERS put up toolboxes that mend them. HERMIT CRUISE fires cannonballs you can hit back. OLD GROWTH feeds on sunlight, unless you stand in it. THE HEADHUNTER looks around, and only gravestones hide you. THE GRIDLOCK drives straight ahead, into a toll booth if you stand behind one. The others are for you to find out.
+- Answer it and the boss is wide open: for 6 seconds it does nothing and takes twice the damage. Too late, and it gets some of its health back.
+- What you have to break gets tougher with the number of players, like the boss itself, and everybody in the room can help.
+
+**Long spells that nothing interrupts**
+- World bosses, and everybody you can challenge, now also cast one long pattern for 10 to 20 seconds. Nothing can hurt them until it is over, and then they are wide open. Each world boss has one of its own, the others string their attacks together without a pause.
+- These fights take at least 200 seconds, however strong you are. A boss holds its health at certain points when you are faster than that, and casts one of these first. LADY CLAUDE stays as she was.
+
+**Ailments**
+- Bosses now also send out things that do no damage and are worth avoiding all the same. Some fly, and can be shot down or batted away. Some lie on the ground in a circle. A picture on each shows what it does, and a dash goes through all of them.
+- There are nine. Rooted: your feet stick until you dash. Silenced: the power you used last does nothing, the other one works. Hexed: you are an animal, without powers but quick. Disoriented: left is right, forward is back. Weighed down: no jumps and no dashes. Grounded: no jumps. Short-sighted: you only see what is close. Slow recharge: half as fast. No healing: until it wears off, or until you drink something.
+- A line under the crosshair says what has hit you, what to do and how long it lasts. After one that takes control from you there are always a few seconds in which the next one cannot. Close to home they are shorter and come less often.
+- Every boss but LADY CLAUDE, and everybody you can challenge, has two of them, the second from phase two on.
+
+**Perks against ailments**
+- Sick Note: they wear off twice as fast.
+- Spam Filter: the first one does nothing, and it is ready again 20 seconds later.
+- Hard Feelings: when one ends, you deal 40% more damage for 6 seconds.
+- Hazard Pay: each of them heals 8% of your max HP and gives you a dash back.
+
+**Challenges pay more**
+- Everybody you can challenge pays 30% more coins and leaves 30% more loot.
+
 **Choose your crosshair**
 - Settings have a new page with ten crosshairs: Needles, Red dot, Ring, Cross, Viewfinder, Arrowhead, Three claws, Scope, Paw and Cursor. Point at one to see it over a meadow, over snow and at night. Your choice stays with you in every world.
 - Needles are the new default. They are smaller than the old crosshair, and their darker edge shows on snow and in bright light.
