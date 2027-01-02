@@ -36,6 +36,9 @@ var segs: Array = []           # gridlock cars
 var trail: PackedVector3Array = PackedVector3Array()
 var root := Node3D.new()
 var nodes := {}
+const HoaVisual = preload("res://actors/hoa_visual.gd")
+var hoa_visual: HoaVisual
+var _hoa_last_sweep := false
 var shell_t := 0.0             # hermit hides, reflecting shots
 var mode := ""
 var mode_t := 0.0
@@ -236,6 +239,17 @@ func _mk_algorithm() -> void:
 
 func _mk_hoa() -> void:
 	rig.glow = Color("ffd98a")
+	if OS.get_environment("PAWA_OLD_HOA") != "1" and ResourceLoader.exists(HoaVisual.MODEL):
+		var model := HoaVisual.new()
+		root.add_child(model)
+		if model.bind(load(HoaVisual.MODEL), rig.mat, type == "margot"):
+			hoa_visual = model
+			nodes.body = model
+			if type == "hoa" and not shown_only: hoa_skeleton = model.skeleton
+			return
+		model.free()
+		push_warning("Could not bind the mechanical house. Using the procedural HOA.")
+	# Keep the procedural house available for comparisons and asset-free builds.
 	var wall := Color("f3e2c7"); var roof := Color("a8483e"); var m := Mk.new()          # a family home that has had enough
 	m.box(Vector3(0, 0, 0), Vector3(6.2, 4.0, 5.0), wall); m.box(Vector3(0, -2.1, 0), Vector3(6.6, 0.5, 5.4), Color("8f8c88"))
 	var a := Vector3(-3.7, 2.0, -3.1); var b2 := Vector3(3.7, 2.0, -3.1); var c := Vector3(0, 4.7, -3.1); var z := Vector3(0, 0, 6.2)
@@ -404,11 +418,17 @@ func visuals(dt: float) -> void:
 	elif sealed(): a = Color(1.0, 0.82, 0.3, 1.0)
 	elif open_t > 0.0: a = Color(1.0, 1.0, 1.0, 0.5 + 0.4 * sin(bt * 20.0))
 	elif st & 1: a = Color(1.0, 0.45, 0.1, 0.8)
-	if not shown_only: _contact(dt, position - mv); _show_seal(dt)
+	if not shown_only:
+		if hoa_hit == null: _contact(dt, position - mv)
+		_show_seal(dt)
 	rig.fx(flash * 0.16, a, Color(0.6, 0.85, 1.1) if frozen else Color.WHITE)
 	root.scale = Vector3.ONE * maxf(1.0 - pow(intro / 2.2, 2.0), 0.02)
 	_pose(dt, mv)
 	if not shown_only and not type in SNAKES: Feel.bend(self, dt)
+	if hoa_hit != null and not shown_only:
+		hoa_hit.sync()
+		_contact(dt, position - mv)
+		_hoa_last_sweep = false
 
 func _pose(dt: float, mv: Vector3) -> void:
 	## How the body holds itself.
@@ -450,6 +470,15 @@ func _pose(dt: float, mv: Vector3) -> void:
 				nodes["leg%d" % q].rotation = Vector3(0, sin(ph) * 0.3 * g, maxf(cos(ph), 0) * 0.25 * g * (1 if q % 2 else -1)); nodes["leg%d" % q].scale = Vector3.ONE * lerpf(1, 0.35, hide)
 			nodes.clawl.rotation = Vector3(sin(t * 1.4) * 0.1 + rig.atk * 1.0, 0.35, 0); nodes.clawr.rotation = Vector3(cos(t * 1.4) * 0.1 + rig.atk * 1.0, -0.35, 0)
 		"hoa":
+			if hoa_visual:
+				var focus: Node3D = target if Net.is_host else Game.peer_node(hoa_visual.focus_pid)
+				var aim := 0.0
+				if is_instance_valid(focus) and not shown_only:
+					var lead := focus.global_position - global_position
+					if "velocity" in focus: lead += focus.velocity * 0.22
+					aim = clampf(wrapf(atan2(-lead.x, -lead.z) - yaw, -PI, PI), -1.3, 1.3)
+				hoa_visual.pose(dt, mv, yaw, aim, "charge" if _hoa_last_sweep else mode, phase, rig.atk, shown_only)
+				return
 			rig.spin += dt * (2.0 + spd * 0.75); var s := sin(rig.spin); B.position.y = 5.0 + absf(cos(rig.spin)) * 0.3 * g + sin(t * 1.6) * 0.06 - rig.atk * 0.7; B.rotation = Vector3(-0.05 * g - rig.atk * 0.12, 0, s * 0.07 * g)
 			for q in 4: nodes["leg%d" % q].rotation.x = (s if q in [0, 3] else -s) * 0.6 * g
 			nodes.arml.rotation = Vector3(sin(t * 1.2) * 0.07 + rig.atk * 0.8, 0.15, 0); nodes.armr.rotation = Vector3(cos(t * 1.2) * 0.07 + rig.atk * 0.8, -0.15, 0)
@@ -509,6 +538,10 @@ func _contact(dt: float, was: Vector3) -> void:
 		for q in parts_e:
 			var o: Vector3 = pl.center() - q.global_position
 			if (o - Vector3.UP).length() < 2.7: bump_cd = 0.8; pl.hurt(14.0 * dm, 0, o.normalized() * 14.0 + Vector3.UP * 8.0, self); return
+	elif hoa_hit != null:
+		if not rammed and (mode == "charge" or _hoa_last_sweep) and hoa_hit.ram(was, position, yaw, ram_w(), pl.global_position):
+			rammed = true
+			pl.hurt(30.0 * dm, 0, Vector3(-sin(yaw), 0, -cos(yaw)) * 18.0 + Vector3.UP * 13.0, self)
 	elif ram_t > 0.0:
 		if mode != "charge": ram_t -= dt
 		var a := Vector2(was.x, was.z); var b := Vector2(position.x, position.z); var p := Vector2(pl.global_position.x, pl.global_position.z)
@@ -599,6 +632,16 @@ func _tend(dt: float) -> void:
 
 func seal_state() -> Array: return [broken, seal, seal_have, seal_goal, ties, spot]
 func reseal(l: Array) -> void:      # joined in the middle of it
+	if hoa_visual and saved.has("hoa"):
+		var h: Dictionary = saved.hoa
+		intro = h.intro
+		if type == "hoa":
+			# Periodic world snapshots must not rearm a charge that already hit.
+			if mode != h.mode and hoa_hit != null:
+				if h.mode == "charge": rammed = false
+				hoa_hit.reset_run(Game.player.global_position if Game.player else Vector3.INF)
+			mode = h.mode
+		hoa_visual.restore(h)
 	if l.size() < 6: return
 	broken = l[0]; seal = l[1]; seal_have = l[2]; seal_goal = l[3]; ties = l[4].duplicate(); _put_spot(l[5])
 func _put_spot(q: Vector3) -> void:
@@ -617,6 +660,10 @@ func _show_seal(dt: float) -> void:
 	for i in ties: var e = Enemies.I.by_id.get(i); if e: Fx.beam(center(), e.center(), Color("ffd86a"), 0.22, 0.5); e.shown = 1.0
 
 func on_act(n: String, args: Array) -> void:
+	if n == "hoa_move":
+		if type == "hoa" and hoa_visual: hoa_visual.begin(args[0], args[1], args[2], args[3])
+		return
+	if type == "hoa" and hoa_visual: hoa_visual.cue(n, args)
 	rig.atk = 1.0
 	match n:
 		"build": casting = args[0]; cast_t = args[1]; Fx.shell(center(), rad * 3.4, Mods.RARITY_COLOR[5] if casting == 0 else rig.glow, 0.7); Sfx.at("wind", position, 0.0)
@@ -627,8 +674,14 @@ func on_act(n: String, args: Array) -> void:
 		"spot": _put_spot(args[0]); Sfx.at("ring", args[0], -4.0)
 		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0); Feel.opened(self)
 		"mode":
+			# The host moves before visuals. Sample the last segment with the
+			# folded arms once, then let the brake animation unfold them.
+			_hoa_last_sweep = hoa_hit != null and mode == "charge" and args[0] == "" and position != last_pos
 			mode = args[0]
 			if mode == "charge": rammed = false; ram_t = 0.25
+			if hoa_hit != null:
+				if not _hoa_last_sweep: hoa_hit.reset_run(Game.player.global_position if Game.player else Vector3.INF)
+				ram_t = 0.0
 		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
 			phase = args[0]; if Barrage.I: Barrage.I.leave(self)      # a moment of quiet, and then the other five
@@ -705,7 +758,10 @@ func host_tick(dt: float) -> void:
 		if a == "":      # each once, in any order, and then all of them again
 			if todo.is_empty(): todo = acts(); todo.shuffle(); if todo[0] == last_act: todo.push_back(todo.pop_front())
 			a = todo.pop_front()
-		last_act = a; act_cd = call("_a_" + a) + _rest()
+		last_act = a
+		var span: float = call("_a_" + a)
+		if type == "hoa": _act("hoa_move", [a, span, _slack(), target.pid])
+		act_cd = span + _rest()
 
 func _patience() -> float: return 7.0      # seconds without anybody near before it gives up
 func _crew() -> void:
@@ -718,7 +774,10 @@ func _crew() -> void:
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
 
-func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}
+func state() -> Dictionary:
+	var d := {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}
+	if hoa_visual: d.hoa = hoa_visual.snapshot(mode if type == "hoa" else "", intro)
+	return d
 
 func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
@@ -742,6 +801,7 @@ func _foresee(sp: float) -> void:
 
 func _move(dt: float) -> void:
 	var to := target.global_position - position; to.y = 0; var d := to.length(); var dir := to / maxf(d, 0.01)
+	var travel := minf(dt, mode_t) if hoa_hit != null and mode == "charge" else dt
 	mode_t = maxf(mode_t - dt, 0.0)
 	if type == "terms":      # loops and dives above the island
 		if goal == Vector3.ZERO or position.distance_to(goal) < 7.0:
@@ -778,7 +838,7 @@ func _move(dt: float) -> void:
 		yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * 3.0); return
 	if mode == "brace": return     # the lane is drawn from here, so stay here
 	if mode == "charge":
-		position += goal * 30.0 * dt; position.y = World.I.height(position.x, position.z, position.y)
+		position += goal * 30.0 * travel; position.y = World.I.height(position.x, position.z, position.y)
 		if mode_t <= 0.0 or position.distance_to(arena) > arena_r + 4.0: _act("mode", [""])
 		return
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * (2.2 if type != "algorithm" else 3.5))
@@ -878,6 +938,8 @@ func _cast_build() -> void:
 # ------------------------------------------------------------------ helpers
 func _run(d: Vector3, secs: float, far: float, t := 1.05) -> void:
 	## Lines up in a red lane, then runs down it.
+	# Reach includes the deployed arms, the full cutter radius and the nose.
+	if hoa_hit != null: far = secs * 30.0 + 7.2
 	_act("mode", ["brace"]); vel = Vector3.ZERO; yaw = atan2(-d.x, -d.z); _line(_gnd(position), d, far, ram_w(), t, 0.0)
 	sched(t, func(): goal = d; mode_t = secs; yaw = atan2(-d.x, -d.z); _act("mode", ["charge"]))
 ## A new phase is a new bar: the share of health at which each of them begins. What is left of a blow that ends one does not touch the next.

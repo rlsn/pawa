@@ -181,15 +181,22 @@ func _cone(p: Combat.Proj) -> void:
 	var C := Combat.I; var c := p.c; var d := p.d; if p.held or p.depth < Combat.STAGE and is_instance_valid(c.get("src")) and "rig" in c.src: p.held = true; p.pos = c.src.center() + Vector3.UP * 0.3; if mine(c) and p.age > 0.0: p.dirv = face(c.src, p.pos)
 	var far: float = d.far * p.size; var dir := p.dirv; var l := []; var n := 0
 	for i in 12: var v := dir.rotated(Vector3.UP, deg_to_rad(randf_range(-0.5, 0.5) * d.wide)).normalized() + Fx.rv() * 0.08; Fx.p(p.pos + v * 0.6, v * far * randf_range(1.5, 2.6), p.col.lerp([Color.WHITE, Color("5cf2ff"), Color("ffe05c"), Color("8dff4a")][i % 4], 0.8) if d.get("hits", 1) > 1 else p.col, 0.4, 0.22, 0.1, 0.0, 1.5, 0.4, 0.0, 1.0 if d.get("hits", 1) > 1 else 0.0)
+	var points := {}
 	if c.team == 0:
-		for e in Enemies.I.list: if not e.dead and Melee._within(e.center(), e.rad, p.pos, dir, far, d.wide) and (p.fl & Mods.F_PHASE or C._ray(p.pos, e.center(), 1).is_empty()): l.append(e)
-		l.sort_custom(func(a, b): return a.center().distance_squared_to(p.pos) < b.center().distance_squared_to(p.pos))
+		for e in Enemies.I.list:
+			if e.dead: continue
+			var at := Melee.contact(e, p.pos, dir, far, d.wide)
+			if not at.is_finite() or (not p.fl & Mods.F_PHASE and not C._ray(p.pos, at, 1).is_empty()): continue
+			points[e] = at
+			l.append(e)
+		l.sort_custom(func(a, b): return points[a].distance_squared_to(p.pos) < points[b].distance_squared_to(p.pos))
 		for e in l:
-			var o: Vector3 = (e.center() - p.pos).normalized(); n += 1; C._strike(p, e, (o + Vector3.UP * 0.2).normalized(), e.center() - o * e.rad * 0.8, 1.0, n < 6)
-			if p.trig == Mods.TRIG_HIT and p.sets < Power.SETS: C._trigger(p, e.center(), o, false)
+			var at: Vector3 = points[e]
+			var o: Vector3 = (at - p.pos).normalized(); n += 1; C._strike(p, e, (o + Vector3.UP * 0.2).normalized(), at if e.hoa_hit else at - o * e.rad * 0.8, 1.0, n < 6)
+			if p.trig == Mods.TRIG_HIT and p.sets < Power.SETS: C._trigger(p, at, o, false)
 			if n == 1: p.fl &= ~Mods.F_COPY
 		if d.has("blows") and p.sets == 0: _blow_back(p, far)
-	if not p.back: p.back = true; Sfx.at("wind", p.pos, -6.0, 1.3); if p.xr > 0.0: C._blow(p, (l[0] as Node3D).center() if n > 0 else p.pos + dir * far * 0.7)
+	if not p.back: p.back = true; Sfx.at("wind", p.pos, -6.0, 1.3); if p.xr > 0.0: C._blow(p, points[l[0]] if n > 0 else p.pos + dir * far * 0.7)
 
 func _blow_back(p: Combat.Proj, far: float) -> void:
 	var z := Combat.Zone.new(); z.c = p.c; var n := 0
@@ -438,10 +445,20 @@ func _fly(p: Combat.Proj, dt: float) -> void:
 
 func _ray_wide(p: Combat.Proj, from: Vector3, dir: Vector3, far: float, w: float, dmg: float, col: Color) -> void:
 	var C := Combat.I; var h := C._ray(from, from + dir * far, 1); var to: Vector3 = h.position if h and not p.fl & Mods.F_PHASE else from + dir * far; for k in 3: Fx.beam(from, to, col if k == 0 else (p.col if k == 1 else Color.WHITE), w * (2.2 - 0.75 * k), 0.4 - 0.08 * k)
-	Fx.light(from, col, 3.0, 14.0, 0.3); Sfx.at("laser", from, 2.0, 0.6); Sfx.at("boom", to, -6.0); var l: Array = Enemies.I.list.filter(func(e): return not e.dead and Geometry3D.get_closest_point_to_segment(e.center(), from, to).distance_to(e.center()) < w + e.rad) if p.c.team == 0 else []
-	l.sort_custom(func(a, b): return a.center().distance_squared_to(from) < b.center().distance_squared_to(from)); var was := p.dmg; p.dmg = dmg
-	for e in l: C._strike(p, e, dir, e.center()); if p.trig == Mods.TRIG_HIT and p.sets < Power.SETS: C._trigger(p, e.center(), dir, false)
-	p.dmg = was; if p.xr > 0.0: C._blow(p, (l[0] as Node3D).center() if not l.is_empty() else to)
+	Fx.light(from, col, 3.0, 14.0, 0.3); Sfx.at("laser", from, 2.0, 0.6); Sfx.at("boom", to, -6.0)
+	var points := {}
+	if p.c.team == 0:
+		for e: Enemy in Enemies.I.list:
+			if e.dead: continue
+			if e.hoa_hit:
+				var at := e.hoa_hit.cast(from, to, w)
+				if at.is_finite(): points[e] = at
+			elif Geometry3D.get_closest_point_to_segment(e.center(), from, to).distance_to(e.center()) < w + e.rad:
+				points[e] = e.center()
+	var l := points.keys()
+	l.sort_custom(func(a, b): return points[a].distance_squared_to(from) < points[b].distance_squared_to(from)); var was := p.dmg; p.dmg = dmg
+	for e in l: C._strike(p, e, dir, points[e]); if p.trig == Mods.TRIG_HIT and p.sets < Power.SETS: C._trigger(p, points[e], dir, false)
+	p.dmg = was; if p.xr > 0.0: C._blow(p, points[l[0]] if not l.is_empty() else to)
 
 const BREATH := 1.6
 func _charge(p: Combat.Proj, _dt: float, src: Node3D) -> void:

@@ -31,6 +31,7 @@ var pressed := [false, false]
 var pending: Array = []
 
 static func gap(from: Vector3, e: Enemy) -> float:
+	if e.hoa_hit: return from.distance_to(e.hoa_hit.nearest(from))
 	var off := e.center() - from
 	off.y = maxf(0.0, absf(off.y) - e.hs)
 	return maxf(0.0, off.length() - maxf(e.hr, e.rad))
@@ -260,7 +261,7 @@ func _cut(pl: Player, q: Dictionary) -> void:
 			q.left = 0
 			return
 		if q.left % 3 == 0: Fx.beam(q.from - Vector3.RIGHT, q.from + Vector3.RIGHT, p.col, 0.06, 0.09)
-		Combat.I.blade_cut(p, q.target, q.dmg)
+		Combat.I.blade_cut(p, q.target, q.dmg, q.target.hoa_hit.nearest(q.from) if q.target.hoa_hit else q.target.center())
 		return
 	var at: Vector3 = q.from if q.echo else pl.center() + Vector3.UP * 0.2
 	var dir: Vector3 = q.dir if q.echo or q.cone >= 360.0 else pl.look_dir()
@@ -276,12 +277,10 @@ func _cut(pl: Player, q: Dictionary) -> void:
 		p.pos = old
 	for e in Enemies.I.list:
 		if e.dead: continue
-		if spear:
-			if not Melee.pierced(e, at, dir, r, p.size): continue
-		elif not Melee._within(e.center(), e.rad, at, dir, r, q.cone): continue
-		if not Combat.I._ray(at, e.center(), 1 | 8 if spear else 1).is_empty(): continue
-		if q.echo: Combat.I.raw_damage(e, q.dmg, 0, Vector3.ZERO, e.center(), p.c)
-		else: Combat.I.blade_cut(p, e, q.dmg)
+		var point := Melee.contact(e, at, dir, r, q.cone, spear, p.size)
+		if not point.is_finite() or not Combat.I._ray(at, point, 1 | 8 if spear else 1).is_empty(): continue
+		if q.echo: Combat.I.raw_damage(e, q.dmg, 0, Vector3.ZERO, point, p.c)
+		else: Combat.I.blade_cut(p, e, q.dmg, point)
 
 static func rim(p: Combat.Proj, at: Vector3, dir: Vector3, r: float, cone: float) -> void:
 	if not p.hand or not p.m.has("broomswing") or p.d.id == "divineblade": return
@@ -290,9 +289,10 @@ static func rim(p: Combat.Proj, at: Vector3, dir: Vector3, r: float, cone: float
 	var wide := minf(360.0, cone + 100.0)
 	Melee.I.arc(p, dir, outer, deg_to_rad(wide), 0.15)
 	for e in Enemies.I.list:
-		if e.dead or Melee._within(e.center(), e.rad, at, dir, r, cone): continue
-		if Melee._within(e.center(), e.rad, at, dir, outer, wide) and Combat.I._ray(at, e.center(), 1).is_empty():
-			Combat.I.raw_damage(e, p.dmg * 0.60, p.el, Vector3.ZERO, e.center(), p.c, p.crit)
+		if e.dead or Melee.contact(e, at, dir, r, cone).is_finite(): continue
+		var point := Melee.contact(e, at, dir, outer, wide)
+		if point.is_finite() and Combat.I._ray(at, point, 1).is_empty():
+			Combat.I.raw_damage(e, p.dmg * 0.60, p.el, Vector3.ZERO, point, p.c, p.crit)
 
 static func trail(p: Combat.Proj) -> void:
 	if not p.hand or not p.tr or p.trail_count >= 3 or p.age < p.life * p.trail_count / 3.0: return
