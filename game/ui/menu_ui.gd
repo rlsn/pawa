@@ -145,16 +145,21 @@ func _side_rect(S: Vector2, k: float) -> Rect2:
 	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
 
 func _serves() -> bool: return mode == "title" and not OS.has_feature("web")      # where the server can be chosen: a page has its own, and a room stays where it is
-var page := 0                  # of the settings: general, video, controls, audio
+const PAGES := ["General", "Video", "Controls", "Audio", "Crosshair"]
+var page := 0                  # of the settings, one of these
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
-	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
+	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k))
 	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 8 if more else 7; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
-	var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls"), Loc.t("Audio")]; var wide := tabs.map(func(t): return Kit.width(t, 15, "bold")); var all: float = wide.reduce(func(a, b): return a + b, 24.0)
-	var tx := cx if all + 64.0 <= cw else maxf(r.end.x - 36 - all - 64.0, lx + minf(Kit.width(Loc.t("Settings"), 32, "head"), w * 0.42 - 50) + 14.0); var pad := (r.end.x - 36 - tx - all) / tabs.size()      # a narrow window lets them come closer to the title
+	var tabs := PAGES.map(func(t): return Loc.t(t)); var wide := tabs.map(func(t): return Kit.width(t, 15, "bold")); var all: float = wide.reduce(func(a, b): return a + b, 8.0 * (tabs.size() - 1))
+	var full := all + 16.0 * tabs.size(); var tx := cx if full <= cw else maxf(r.end.x - 36 - full, lx + minf(Kit.width(Loc.t("Settings"), 32, "head"), w * 0.42 - 50) + 14.0)      # a narrow window lets them come closer to the title
+	if r.end.x - 36 - tx < all + 6.0 * tabs.size(): tx = maxf(r.end.x - 36 - full, lx)      # or even take its place
+	else: Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
+	var pad := (r.end.x - 36 - tx - all) / tabs.size()
 	for i in tabs.size(): pill("page%d" % i, Rect2(tx, r.position.y + 22, wide[i] + pad, 36), tabs[i], page == i, func(): page = i; listen = ""); tx += wide[i] + pad + 8.0
 	if page == 2: _keys(r, k); return
+	if page == 4: _crosses(r, k); return
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -200,6 +205,24 @@ func _video(lab: Callable, seg: Callable, sld: Callable, pc: Callable) -> void:
 	lab.call("Field of view"); sld.call("fov", 60.0, 100.0, func(x): return "%d°" % roundi(x))
 	lab.call("Screen shake"); sld.call("shake", 0.0, 1.0, pc)
 	lab.call("Show frames per second"); seg.call("fps", [Loc.t("On"), Loc.t("Off")], 0 if st.fps else 1, func(i): dirty = 0.5; st.fps = i == 0)
+
+const SCENES := [[Color("8fc4e8"), Color("86b25e")], [Color("dcecf7"), Color("f4f9fd")], [Color("141a3c"), Color("1d4a4c")]]      # a meadow, snow and the night: sky and ground
+func _crosses(r: Rect2, k: float) -> void:
+	## All the crosshairs, and above them the one you have, or the one you point at, in front of what you will see behind it.
+	var n := Reticle.ALL.size() / 2; var x := r.position.x + 36; var y := r.position.y + 78.0; var w := r.size.x - 72; var tall := r.end.y - 30.0 - y; var h := minf(tall * 0.34, 190.0); var shown: String = Reticle.row(Game.settings.cross)[0]
+	for q in Reticle.ALL: if hover == "cross_" + q[0]: shown = q[0]
+	var open := 9.0 * maxf(sin(age * 2.6), 0.0)      # as if you were shooting
+	for i in SCENES.size():
+		var q := Rect2(x + i * (w + 8.0) / SCENES.size(), y, (w + 8.0) / SCENES.size() - 8.0, h); draw_rect(q, Color(SCENES[i][0], k)); draw_rect(Rect2(q.position + Vector2(0, h * 0.5), Vector2(q.size.x, h * 0.5)), Color(SCENES[i][1], k))
+		if k > 0.5: Reticle.draw(self, q.get_center(), shown, open)
+	y += h + 12.0; var tw := (w + 8.0) / n - 8.0; var th := minf((tall - h - 20.0) * 0.5, 170.0)
+	for i in Reticle.ALL.size():
+		var q: Array = Reticle.ALL[i]; var on: bool = Reticle.row(Game.settings.cross) == q; var b := Rect2(x + (i % n) * (tw + 8.0), y + (i / n) * (th + 8.0), tw, th)
+		var lit := hot("cross_" + q[0], b, func(): dirty = 0.5; Game.settings.cross = q[0])
+		Kit.box(self, b, Kit.q(Color(Color("4d7a78").lerp(Color("6aa09c"), lit), k)), Kit.q(Color(Kit.SUN if on else Color.WHITE, k * (1.0 if on else lit * 0.9))), 4 if on else 2, 12)
+		var z := minf(1.5, (th - 30.0) / 56.0)
+		if k > 0.5: draw_set_transform(Vector2(b.get_center().x, b.position.y + (th - 24.0) * 0.5 - 3.0 * z), 0.0, Vector2(z, z)); Reticle.draw(self, Vector2.ZERO, q[0]); draw_set_transform(Vector2.ZERO)
+		Kit.text(self, Vector2(b.get_center().x, b.end.y - 11.0), Loc.t(q[1]), 15, Color(Kit.SUN if on else Color.WHITE, k), "bold", 1, tw - 10.0, 5)
 
 func _keys(r: Rect2, k: float) -> void:
 	## What every key does, or every button for whoever holds a pad. Click one, then press the one you would rather use.

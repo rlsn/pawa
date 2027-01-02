@@ -251,13 +251,6 @@ const DIAG := [Vector2(0.70711, 0.70711), Vector2(-0.70711, 0.70711), Vector2(-0
 const MARK := 0.55             # how large the marks of a hit, a critical and a kill are drawn: they say it, and leave in view who it was
 const WAIT_C := [Color("ffb52e"), Color("b79bff")]      # what the left and the right power fill up with
 
-func _blade(c: Vector2, d: Vector2, r0: float, r1: float, w: float, col: Color, fat := 0.7, ink := 2.0) -> void:
-	## A splinter from r0 to r1 away from c, widest at `fat` of its length, with a dark edge so that it shows on snow as well as at night.
-	var n := d.orthogonal(); var m := lerpf(r0, r1, fat)
-	for k in [ink, 0.0] if ink > 0.0 else [0.0]:
-		var q := PackedVector2Array([c + d * (r0 - k * 1.5), c + d * m + n * (w + k), c + d * (r1 + k * 1.3), c + d * m - n * (w + k)]); var a := Color(Kit.INK, 0.9 * col.a) if k > 0.0 else col
-		draw_primitive(q, PackedColorArray([a]), PackedVector2Array()); q.append(q[0]); draw_polyline(q, a, 1.0, true)
-
 func _waits(pw: Power) -> float:
 	## Seconds until it is ready, if that is long enough to be worth showing.
 	var left := maxf(pw.wait_cast, pw.wait_rech); return left if pw.wait_rech > 0.05 or left > 0.05 and pw.wait_all >= 0.4 else 0.0
@@ -274,20 +267,18 @@ func _cross(S: Vector2, p: Player) -> void:
 		var at := Pad.I.target.center()
 		if p.cam.is_position_in_frustum(at):
 			var q := p.cam.unproject_position(at)
-			for d in DIAG: _blade(q, d, 7.0, 13.0, 2.6, Kit.SUN, 0.8, 1.5)
+			for d in DIAG: Reticle.blade(self, q, d, 7.0, 13.0, 2.6, Kit.SUN, 0.8, 1.5)
 	for i in 2: _wait_arc(c, i)
 	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 12.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
-	var g := maxf(9.0 + p.bloom * 0.45 + clampf(Vector2(p.velocity.x, p.velocity.z).length() * 0.08, 0, 2) + pop, 7.5); var gold := Color.WHITE.lerp(Kit.SUN, clampf(1.0 - crit_t / 0.3, 0.0, 1.0))
-	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]: _blade(c, d, g, g + 6.5, 2.0, gold, 0.35, 2.3)      # heaviest at the inner end, where you look
-	var dot := 2.8 + 1.2 * exp(-hit_t * 16.0); Kit.diamond(self, c, dot + 2.8, Color(Kit.INK, 0.9)); Kit.diamond(self, c, dot, gold)
+	var look := Reticle.row(Game.settings.cross); Reticle.draw(self, c, look[0], p.bloom * 0.45 + clampf(Vector2(p.velocity.x, p.velocity.z).length() * 0.08, 0, 2) + pop, exp(-hit_t * 16.0), clampf(1.0 - crit_t / 0.3, 0.0, 1.0))
 	draw_set_transform(c * (1.0 - MARK), 0.0, Vector2(MARK, MARK))
 	if crit_a < CRIT: _crit_mark(c)
 	if kill_t < 0.38:      # somebody fell: red, and it closes in on them
 		var u := kill_t / 0.38; var r := (30.0 if kill_big else 26.0) * (1.0 + 0.9 * pow(1.0 - minf(u * 4.0, 1.0), 2.0)) - 4.0 * u
-		for d in DIAG: _blade(c, d, r * 0.55, r * 0.55 + (25.0 if kill_big else 18.0), (5.2 if kill_big else 4.0) * (1.0 - 0.5 * u), Color(Kit.HOT, minf((1.0 - u) * 2.2, 1.0)), 0.6, 3.0)
+		for d in DIAG: Reticle.blade(self, c, d, r * 0.55, r * 0.55 + (25.0 if kill_big else 18.0), (5.2 if kill_big else 4.0) * (1.0 - 0.5 * u), Color(Kit.HOT, minf((1.0 - u) * 2.2, 1.0)), 0.6, 3.0)
 	elif hit_t < 0.24 and crit_a >= CRIT:      # a sharp cross at its full length at once. It stays that long for half its life, or nobody would see it
-		var u := hit_t / 0.24; var late := smoothstep(0.5, 1.0, u); var r := 21.0 + 7.0 * hit_w + 5.0 * (1.0 - pow(1.0 - u, 3.0))
-		for d in DIAG: _blade(c, d, r, r + (20.0 + 12.0 * hit_w) * (1.0 - 0.55 * late), (3.6 + 1.6 * hit_w) * (1.0 - 0.6 * late), Color(1, 1, 1, minf((1.0 - u) * 2.0, 1.0)), 0.4, 3.0)
+		var u := hit_t / 0.24; var late := smoothstep(0.5, 1.0, u); var r: float = look[3] / MARK + 7.0 * hit_w + 5.0 * (1.0 - pow(1.0 - u, 3.0))
+		for d in DIAG: Reticle.blade(self, c, d, r, r + (20.0 + 12.0 * hit_w) * (1.0 - 0.55 * late), (3.6 + 1.6 * hit_w) * (1.0 - 0.6 * late), Color(1, 1, 1, minf((1.0 - u) * 2.0, 1.0)), 0.4, 3.0)
 	draw_set_transform(Vector2.ZERO)
 
 func _crit_mark(c: Vector2) -> void:
@@ -296,8 +287,8 @@ func _crit_mark(c: Vector2) -> void:
 	var r := lerpf(44.0, 19.0, on * on) + 17.0 * out; var long := lerpf(58.0, 44.0, on) * (1.0 - 0.75 * u * u); var wide := lerpf(4.0, 7.5, on) * (1.0 - 0.75 * u); var a := lerpf(0.55, 1.0, on) * minf((1.0 - u) * 2.4, 1.0); var turn := lerpf(0.5, 0.0, on)
 	if on >= 1.0 and u < 0.6: var v := u / 0.6; draw_arc(c, 24.0 + 52.0 * (1.0 - pow(1.0 - v, 2.5)), 0, TAU, 56, Color(Kit.SUN, 0.75 * (1.0 - v)), 5.0 * (1.0 - v) + 0.8, true)
 	for d: Vector2 in DIAG:
-		var e := d.rotated(turn); _blade(c, e, r, r + long, wide, Color(Kit.SUN, a), 0.28, 3.0); _blade(c, e, r + 4.0, r + long * 0.62, wide * 0.42, Color(1, 1, 1, a), 0.28, 0.0)
-		if on >= 1.0 and u < 0.7: for s in [-0.3, 0.3]: var k := 1.0 - u / 0.7; _blade(c, d.rotated(s), r + 11.0 + 16.0 * out, r + 11.0 + 16.0 * out + 13.0 * k, 2.6 * k, Color(Kit.SUN, a), 0.35, 1.5)      # splinters
+		var e := d.rotated(turn); Reticle.blade(self, c, e, r, r + long, wide, Color(Kit.SUN, a), 0.28, 3.0); Reticle.blade(self, c, e, r + 4.0, r + long * 0.62, wide * 0.42, Color(1, 1, 1, a), 0.28, 0.0)
+		if on >= 1.0 and u < 0.7: for s in [-0.3, 0.3]: var k := 1.0 - u / 0.7; Reticle.blade(self, c, d.rotated(s), r + 11.0 + 16.0 * out, r + 11.0 + 16.0 * out + 13.0 * k, 2.6 * k, Color(Kit.SUN, a), 0.35, 1.5)      # splinters
 
 func _wait_arc(c: Vector2, i: int) -> void:
 	## A bracket on the side of its mouse button. It fills from below while the power is not ready, and snaps open once it is.
