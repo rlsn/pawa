@@ -8,6 +8,11 @@
 - All but the Red dot open with the spread and the recoil of what you cast, less far than before.
 - The marks for hits, criticals and kills are about half as large, and the recharge arcs sit closer, so you can still see who you aim at.
 
+**Drinks can be sold**
+- Sell drinks in the power editor the way you scrap modules: drag one onto the bin, or hold Alt and click it (LT and A on a controller). Each time sells one.
+- A drink brings 30% of its price, like a module. The card of a drink says how much, and Undo takes a sale back.
+- On a controller, LT and A also scrap modules when you do not let go of A at once.
+
 ## 0.25.0
 
 **Shots leave monsters where they are**
