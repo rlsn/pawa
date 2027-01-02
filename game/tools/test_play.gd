@@ -1131,7 +1131,7 @@ func s_manners() -> void:
 	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
 	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left"))
 	g = Game.gold; Game.poi.pend["x"] = 50; Game.poi.refund_all(); Game.poi.refund_all(); check("#11 a pull that is not out yet is paid back, once", Game.gold == g + 50 and Game.poi.pend.is_empty())
-	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
+	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0, "late": 0.0})
 	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.spill(o + Vector3(200, 0, 0), 7); check("#13 nor of those you lose", Game.gold == g + 14); Game.drops.clear()
 	g = Game.gold; Game.drops.add(P.global_position + Vector3(40, 1, 0), 30, [], -1); check("coins are yours as they drop", Game.gold == g + 30 and Game.drops.loose() == 0 and Game.drops.coins.size() == 7); await wait(1.2)
 	var gap := func() -> float: return Game.drops.coins.map(func(q): return q.p.distance_to(P.center())).max() if not Game.drops.coins.is_empty() else 0.0

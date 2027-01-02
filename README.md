@@ -211,6 +211,7 @@ The 30 best runs of Ascension 10, for everybody to see: open it from the title. 
 | `game/core/daily.gd` | The silly rule of the day |
 | `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
 | `game/core/board.gd`, `game/ui/board_ui.gd` | The Pawaboard: sending runs, and its page |
+| `game/world/drops.gd`, `game/world/unboxing.gd` | What loot looks like on the ground, and how lootboxes and the gacha open |
 | `game/combat/` | Projectiles, elements, explosions, effects |
 | `game/core/story.gd`, `game/core/tales/`, `game/actors/cast/` | The cast: what they say and how they fight |
 | `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), what monsters build (`forge.gd`) and learn (`tricks.gd`), bosses |

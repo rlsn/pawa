@@ -20,11 +20,12 @@ var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fa
 var wins := {}                 # arcade id -> how often it was beaten in this world, see harder
 var _camp_of := {}
 var toys := Toys.new()           # the ball, the bell and the benches
+var show := Unboxing.new()       # what you see when a box is opened or the gacha is pulled
 
 func _ready() -> void:
 	for p in World.I.data.poi: if p.t != "blood": _make(p)      # there used to be blood banks. Their places stay in the map, because saves know all the others by number
 	for c in Enemies.I.camps: if c.id >= Extras.CAMPS: _fire(c)
-	_relabel(); Game.lang_changed.connect(_relabel); add_child(toys)
+	_relabel(); Game.lang_changed.connect(_relabel); add_child(toys); add_child(show)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("arcon", _on_arcon); Net.on("arcoff", _on_arcoff); Net.on("summon", _on_summon)
 	Net.on("stock", func(_f, a): if stock.has(a[0]): _restock(a[0], a[1], a[2]))
 
@@ -62,14 +63,10 @@ func _make(p: Dictionary) -> void:
 	match p.t:
 		"chest":
 			var k := kind(p); var c: Color = CHEST[k][1]; var s := [0.9, 1.05][k] as float
-			m.box(Vector3(0, 0.32, 0), Vector3(1.3, 0.64, 0.85) * s, c); m.box(Vector3(0, 0.7, 0), Vector3(1.36, 0.18, 0.9) * s, c.lightened(0.2)); m.box(Vector3(0, 0.55, -0.46 * s), Vector3(0.24, 0.24, 0.06), GL); m.box(Vector3(0, 0.98, 0), Vector3(0.5, 0.08, 0.12), Color("3a3f50"))
-			for q in [-0.14, 0.14]: m.box(Vector3(q * 1.6, 0.9, 0), Vector3(0.08, 0.2, 0.12), Color("3a3f50"))
-			var n := _mesh(m, pos, yaw, 200.0, Color("ffe07a"))
-			nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.2, 0.9, 0.8) * s, yaw)
+			var n := _mesh(Unboxing.box(m, c, k, s), pos, yaw, 200.0, Color("ffe07a")); var lid := Unboxing.lid(c, k, s); lid.material_override = n.material_override; lid.visibility_range_end = 200.0; n.add_child(lid)
+			nodes[id] = {"node": n, "lid": lid, "d": p}; _solid(pos, Vector3(1.2, 0.9, 0.8) * s, yaw)
 		"gacha":
-			m.box(Vector3(0, 0.7, 0), Vector3(1.4, 1.4, 1.2), Color("ff3d81")); m.ball(Vector3(0, 2.0, 0), Vector3(0.78, 0.75, 0.7), Color("dff6ff"), 10, 7); m.box(Vector3(0, 2.85, 0), Vector3(1.2, 0.24, 1.0), Color("ff3d81")); m.box(Vector3(0, 0.45, -0.62), Vector3(0.5, 0.36, 0.06), Color("22162e")); m.box(Vector3(0.35, 0.95, -0.64), Vector3(0.24, 0.24, 0.1), GL)
-			for k in 12: m.ball(Vector3(cos(k * 2.4) * 0.55, 1.65 + (k % 4) * 0.22, sin(k * 2.4) * 0.5 - 0.16), Vector3.ONE * 0.19, [Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24")][k % 4], 6, 4)
-			var n := _mesh(m, pos, yaw, 260.0, Color("ffe07a")); _label(n, "GACHA", 3.5, 90, Color("ff8ac0")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.4, 2.8, 1.2), yaw)
+			var n := _mesh(Unboxing.machine(m), pos, yaw, 260.0, Color("ffe07a")); _label(n, "GACHA", 3.5, 90, Color("ff8ac0")); nodes[id] = {"node": n, "d": p}.merged(Unboxing.works(n)); _solid(pos, Vector3(1.4, 2.8, 1.2), yaw)
 		"arcade":
 			m.box(Vector3(0, 1.0, 0), Vector3(1.1, 2.0, 1.0), Color("2b2350")); m.box(Vector3(0, 1.45, -0.46), Vector3(0.86, 0.7, 0.1), GL); m.box(Vector3(0, 0.98, -0.62), Vector3(1.0, 0.1, 0.4), Color("ff3d81")); m.box(Vector3(0, 2.1, -0.1), Vector3(1.1, 0.3, 1.1), Color("ffd23f")); m.ball(Vector3(-0.25, 1.12, -0.64), Vector3.ONE * 0.08, Color("ff4040"), 6, 4)
 			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "FREE PLAY", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
@@ -186,7 +183,7 @@ func loose() -> int:
 
 func halt() -> void:
 	## Play stops here: money under way comes back, a running arcade wave is off.
-	refund_all(); near = {}; hold = 0.0
+	show.clear(); refund_all(); near = {}; hold = 0.0
 	arcs.clear(); relight()
 
 func _stock_seed(sd: int) -> int:      # everybody has shelves of their own
@@ -282,9 +279,10 @@ func camp_of(id: int) -> int:
 	return _camp_of[id]
 
 func _show_open(id: int, o: bool) -> void:
+	if show.busy(id): return      # it does that itself when it is through
 	var n: MeshInstance3D = nodes[id].node
 	n.material_override.set_shader_parameter("tint", Color(0.35, 0.35, 0.38) if o else Color.WHITE); n.material_override.set_shader_parameter("glow_col", Color("20222c") if o else Color("ffe07a"))
-	n.scale = Vector3(1, 0.7, 1) if o else Vector3.ONE
+	nodes[id].lid.rotation.x = Unboxing.OPEN if o else 0.0
 
 const FIRST := -1.0      # the luck of goods nobody has paid for yet: whoever has a Loyalty Card gets them exchanged for free, once, see _card
 func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
@@ -376,12 +374,14 @@ func _process(dt: float) -> void:
 		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
 		if d.t == "station" and dist < 9.0 and not Game.stations.has(d.n) and not Floors.endless():
 			Game.stations[d.n] = true; Game.toast(Loc.f("Metro unlocked: {0}", [place(d.n)]), Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
+		if d.t == "chest" and dist < 30.0 and randf() < dt * 5.0 and not is_open(id): Fx.p(d.p + Vector3(randf_range(-0.6, 0.6), randf_range(0.3, 1.0), randf_range(-0.5, 0.5)), Vector3(0, randf_range(0.3, 0.9), 0), Color("ffe07a"), randf_range(0.8, 1.4), 0.07, 0.02)      # there is something in it
 		if dist < 28.0 and d.t in NOTE and not Game.found.has(str(id)): Game.find(str(id))
 		var reach := 4.6 if d.t in ["station", "beacon"] else 3.4
 		if dist > reach or dist > bd + (1.0 if reach > 4 else 0.0): continue
 		var pr := _prompt(id, d)
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
+			if show.busy(id): continue
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d); near["sub"] = Loc.t("You pay for yourself only, and what is in it is only for you.") if Net.online else ""
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
 			elif d.t == "beacon" and _opens(d.boss): near["sub"] = Boss.advice(d.boss)
@@ -418,6 +418,7 @@ func _process(dt: float) -> void:
 func _opens(b: String) -> bool: return not Game.boss and not Game.boss_locked(b) and not Game.bosses_down.has(b) and not (b == Geo.DAIS.boss and Game.lift_open())      # can it be challenged right now?
 func _prompt(id: int, d: Dictionary) -> String:
 	if Floors.endless() and d.t in ["station", "beacon", "arcade"]: return ""      # you go where the wave goes
+	if show.busy(id): return Loc.t("Open it at once")
 	match d.t:
 		"chest": return "" if is_open(id) or Game._wait else (Loc.f("Open {0}", [Loc.t(CHEST[kind(d)][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[kind(d)][0])]))      # until the host has spoken, we do not know which ones are ours
 		"gacha": return Loc.t("Pull the gacha")
@@ -451,6 +452,7 @@ func use() -> void:
 		return
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
+	if show.busy(id): show.hurry(id); return
 	match d.t:
 		"chest":
 			if is_open(id) or Game._wait: return
@@ -465,20 +467,10 @@ func use() -> void:
 			Net.to_host("summon", [id])
 
 func _gacha(d: Dictionary) -> void:
-	var r := RandomNumberGenerator.new(); r.randomize(); var pos: Vector3 = d.p + Vector3.UP * 1.6
-	Awards.note("gacha"); Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
-	var key := "g%d" % r.randi(); pend[key] = _gacha_cost(d.p)
-	Game.later(0.9, func(): pend.erase(key); _gacha_pay(Loot.gacha(r, lvl(d.p), Game.stat("luck"), World.I.biome(d.p.x, d.p.z, d.p.y)), pos))
-
-func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
-	var rar := Drops.rank(w.items[0])
-	if rar == 4: Game.toast(Loc.t("*** JACKPOT ***"), Color("fbbf24")); Sfx.play("victory", -2.0)
-	elif rar == 3: Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
-	Fx.shell(pos, 3.0, Drops.rarity(w.items[0]), 0.4)
-	var drop_id := Game.loot_id()
-	if Net.lab.active and not w.items.is_empty(): Net.lab.roll(w.items[0],drop_id,_gacha_cost(pos),lvl(pos))
-	Game.spawn_drop(pos, w.gold, w.items, drop_id, false, true)
-
+	## What comes out is yours at once, also if you quit before the capsule has opened.
+	var r := RandomNumberGenerator.new(); r.randomize(); var l := lvl(d.p); var w := Loot.gacha(r, l, Game.stat("luck"), World.I.biome(d.p.x, d.p.z, d.p.y)); var drop_id := Game.loot_id()
+	Awards.note("gacha"); if Net.lab.active and not w.items.is_empty(): Net.lab.roll(w.items[0], drop_id, _gacha_cost(d.p), l)
+	Game.drops.boxed = true; Game.spawn_drop(d.p + Vector3.UP * 0.6, w.gold, w.items, drop_id, false, true); Game.drops.boxed = false; show.capsule(d.id, drop_id)
 
 func _on_open(from: int, a: Array) -> void:
 	if not Net.is_host: return
@@ -488,12 +480,9 @@ func _on_open(from: int, a: Array) -> void:
 func _unpack(id: int, level: float) -> void:
 	## Your own share of a lootbox, whether you paid for it or a camp did. Once for each of them, until it is full again.
 	var d: Dictionary = nodes[id].d; var r := RandomNumberGenerator.new(); r.randomize(); mine[id] = World.I.gt
-	Game.spawn_drop(d.p + Vector3.UP, r.randi() % Loot.CHEST_COINS, Loot.chest(r, kind(d), level, Game.stat("luck")), Game.loot_id(), false, true, true)
-	_pop(id); Game.did("loot")
-
-func _pop(id: int) -> void:
-	var p: Vector3 = nodes[id].d.p; _show_open(id, true)
-	Fx.shell(p + Vector3.UP, 3.0, Color("ffe07a"), 0.35); Fx.sparks(p + Vector3.UP, Color("ffe07a"), 20, 10.0, 0.6, 0.15, Vector3.UP); Sfx.at("chest", p, 0.0)
+	var its := Loot.chest(r, kind(d), level, Game.stat("luck")); var base := Game.loot_id()
+	Game.drops.boxed = true; Game.spawn_drop(d.p + Vector3.UP * 0.5, r.randi() % Loot.CHEST_COINS, its, base, false, true, true); Game.drops.boxed = false
+	show.chest(id, range(its.size()).map(func(i): return base + i)); Game.did("loot")
 
 func _on_opened(_f: int, a: Array) -> void:
 	var id: int = a[0]
@@ -505,7 +494,7 @@ func _on_opened(_f: int, a: Array) -> void:
 	var d: Dictionary = nodes[id].d
 	if d.t != "chest": return
 	if Net.my_id in a[2] and not mine.has(id): _unpack(id, Enemies.I.level_at(d.p))      # not twice, if you paid for it before the camp fell
-	else: _pop(id)
+	elif not mine.has(id) and not show.busy(id): show.chest(id, [])
 
 func _on_arcade(_from: int, a: Array) -> void:
 	## As often as you like: the machine is only taken while its wave is on. But it gets harder the more often it is beaten.

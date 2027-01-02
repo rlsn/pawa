@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.27.0
+
+**Opening things is exciting now**
+- A lootbox shakes when you open it, and the light in the gap climbs from one rarity to the next: white, green, blue, purple, gold. It stops at the best thing inside, so as long as it climbs it can always get better. Then the lid flies open and everything jumps out one after the other, the best one last.
+- The gacha has a handle that turns and capsules that tumble behind the glass. Yours rolls out to your feet, hops, and changes its colour with every step until it bursts. What was in it floats in front of you for a moment before it is yours.
+- In a hurry? Press the key again and it opens at once.
+- Lootboxes have a lid, and a light and sparks that show there is still something in them. Empty ones stay open.
+
+**Loot you cannot miss**
+- What falls off a monster, a boss or an arcade leaves a trail in its colour, hits the ground with a shockwave and a sound of its own, and lies in a glowing ring. Epic and legendary things call down a beam of light and have rays behind them.
+- When several things fall at once they jump out one by one, the best one last.
+- Everything on the ground says what it is when you come near, and whether it is new to you.
+- Rare things stay where they fell a little longer before they fly to you, so you can see what you have got.
+- What you get, how often, and what it costs is the same as before.
+
 ## 0.26.1
 
 **Music for the last stage**
