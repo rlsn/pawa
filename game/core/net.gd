@@ -22,6 +22,7 @@ var room := ""
 var title := ""                    # what the room is called
 var world := ""                    # which world is played there, see Game.world
 var asc := 0                       # its ascension level, fixed when it was made
+var test_mode := false             # set by the room server, independently of ascension
 var pass_word := ""                # what we got in with, for the invite link. Never saved
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
@@ -49,7 +50,14 @@ const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast"
 var held := false              # somebody is still building the world: what the others say waits in line
 var _hold_t := 0.0
 
+var lab = preload("res://core/telemetry.gd").new()
+
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if lab.active and event is InputEventKey and event.pressed and not event.echo and not event.is_command_or_control_pressed() and not event.alt_pressed:
+		var idx := [KEY_F6,KEY_F7,KEY_F8,KEY_F9,KEY_F10,KEY_F4].find(event.keycode)
+		if idx >= 0: lab.mark(idx)
 
 func on(op: String, cb: Callable) -> void: _h[op] = cb
 
@@ -124,12 +132,13 @@ static func newer(v: String) -> bool:
 static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func join(url: String, code: String, pname: String, color: int, opts := {}, back := false) -> void:
-	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world"}} to make a room.
+	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world", "test"}} to make a room.
 	leave()
 	if not back: forget()
 	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
 	_join = {"url": url, "name": pname, "color": color, "pass": pass_word}
-	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back}; _hello.merge(opts)
+	if opts.has("new"): _join["test"] = opts.new.get("test", false)
+	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back, "testRooms": true}; _hello.merge(opts)
 	_mine = opts.new.world if opts.has("new") else ""; ws = WebSocketPeer.new()
 	ws.inbound_buffer_size = 1 << 20
 	ws.outbound_buffer_size = 1 << 20
@@ -145,7 +154,7 @@ func rejoin() -> void:
 	tries = RETRY.size() - 1; by_hand = true; _retry()
 func _retry() -> void:
 	## With what the room was like: when everybody lost the line at once, the first one back opens it again.
-	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world}}, true)
+	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world, "test": last.test}}, true)
 func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
@@ -160,9 +169,10 @@ func ping() -> void:      # answers with ponged
 	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
 
 func leave() -> void:
+	lab.stop(true)
 	if ws: ws.close()
 	ws = null
-	held = false; online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; quiet = 0.0; _hello = {}
+	held = false; online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; test_mode = false; quiet = 0.0; _hello = {}
 	peers.clear()
 
 func _drop(reason: String, refused := false) -> void:
@@ -206,6 +216,7 @@ func _process(dt: float) -> void:
 			_ping_t = 2.0
 			ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
 		if ws and online and slept: woke.emit()
+		if ws and online and not held and lab.enabled: lab.step()
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_drop("Connection lost" if online else "Could not reach the server"); return
 	if ws and quiet > (SILENCE if online else 10.0): _drop("Connection lost" if online else "Could not reach the server")
@@ -216,10 +227,14 @@ func _ctl(s: String) -> void:
 	match m.get("t", ""):
 		"welcome":
 			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
+			test_mode = m.get("test", false) == true
+			# Older servers ignore the new option. Never continue a test session as a saved world.
+			if _join.has("test") and _join.test != test_mode: _drop("This room server does not support test mode.", true); return
 			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10); world = str(m.get("world", ""))
 			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
-			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world})
+			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world, "test": test_mode})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
+			lab.connect_room(m.get("lab",0)==1)
 			joined.emit(); tries = -1; by_hand = false
 		"in":
 			peers[int(m.id)] = {"name": str(m.name), "color": int(m.color)}

@@ -329,7 +329,7 @@ func refund_all() -> void:
 
 func _buy(id: int, k: int) -> void:
 	var s: Dictionary = stock[id]; var e: Dictionary = s.list[k]
-	if shut(id) or s.sold >> k & 1 or not Game.spend(e.price): return
+	if shut(id) or s.sold >> k & 1 or not Game.spend(e.price,2): return
 	s.sold |= 1 << k; _sell(e); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
 	Game.give(e.it); Game.did("loot"); Sfx.play("buy", -2.0)
 
@@ -442,11 +442,11 @@ func use() -> void:
 	if near.has("buy"):
 		if not Game.can_hold(near.buy.it): Game.bag_full(); return
 		if not near.has("shop"):
-			if Game.spend(near.buy.price): Game.give(near.it); Sfx.play("buy", -2.0); Fx.shell(near.buy.p + Vector3.UP * 1.6, 0.9, Game.DRINKS[near.it][2], 0.3)
+			if Game.spend(near.buy.price,3): Game.give(near.it); Sfx.play("buy", -2.0); Fx.shell(near.buy.p + Vector3.UP * 1.6, 0.9, Game.DRINKS[near.it][2], 0.3)
 			return
 		_buy(near.shop, near.k); return
 	if near.has("restock"):
-		if Game.spend(_restock_cost(near.restock)): _restock(near.restock, randi(), Game.stat("luck"))
+		if Game.spend(_restock_cost(near.restock),4): _restock(near.restock, randi(), Game.stat("luck"))
 		return
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
@@ -454,8 +454,8 @@ func use() -> void:
 		"chest":
 			if is_open(id) or Game._wait: return
 			if _cost(d) == 0: Net.to_host("open", [id])      # everybody near it gets something
-			elif Game.spend(_cost(d)): _unpack(id, lvl(d.p)); Game.save()      # at once: whoever quits now has neither the coins back nor a box that is shut
-		"gacha": if Game.spend(_gacha_cost(d.p)): _gacha(d); Game.did("loot")
+			elif Game.spend(_cost(d),5): _unpack(id, lvl(d.p)); Game.save()      # at once: whoever quits now has neither the coins back nor a box that is shut
+		"gacha": if Game.spend(_gacha_cost(d.p),1): _gacha(d); Game.did("loot")
 		"arcade": Net.to_host("arcade", [id])
 		"station": Game.ui.open_map(true)
 		"beacon":
@@ -474,7 +474,9 @@ func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
 	if rar == 4: Game.toast(Loc.t("*** JACKPOT ***"), Color("fbbf24")); Sfx.play("victory", -2.0)
 	elif rar == 3: Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
 	Fx.shell(pos, 3.0, Drops.rarity(w.items[0]), 0.4)
-	Game.spawn_drop(pos, w.gold, w.items, Game.loot_id(), false, true)
+	var drop_id := Game.loot_id()
+	if Net.lab.active and not w.items.is_empty(): Net.lab.roll(w.items[0],drop_id,_gacha_cost(pos),lvl(pos))
+	Game.spawn_drop(pos, w.gold, w.items, drop_id, false, true)
 
 
 func _on_open(from: int, a: Array) -> void:

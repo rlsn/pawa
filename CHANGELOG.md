@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.23.0
+## 0.24.0
 
 **Nobody has to fight the people of this world**
 - THE HOMEOWNERS, HERMIT CRUISE, INNER PEACE, BURN RATE, THE ALGORITHM and the boss of The Deep End are beaten once both of their health bars are empty. Nobody steps out for a third one.
@@ -28,6 +28,23 @@
 **Melee**
 - Swings no longer push monsters away from you. The Baseball Bat and the last blow of the Firm Handshake still do, and so does every module that says so.
 - Vampire Hours heals up to 20% of your max HP a second with melee hits. With everything else it stays at 10%.
+
+## 0.23.2
+
+**Playtest dashboard**
+- Team members can open a shared link to review anonymous co-op runs without signing in. Administrators can replace or turn off the link. Shared notes and account management still require a team login.
+
+## 0.23.1
+
+**Co-op playtests**
+- On participating servers, Play counts also records anonymous combat, builds, purchases and feedback by room seat. You can turn this off in Settings. The playtest log excludes player names, chat and saved games.
+- In recorded rooms, F6 marks a highlight, F7 a setback, F8 a finished build, F9 teamwork, F10 a change you wanted to make and F4 a new combo.
+
+## 0.23.0
+
+**Multiplayer test rooms**
+- Choose Test mode next to Endless when opening a room. Everyone can press E in the open world to browse all modules by category, including hidden ones. Press / to search by name, effect or ID. Left-click for the left hand, right-click for the right, and press Z to undo.
+- Try unlimited copies, charges and lives. Mana and cooldowns still apply. The damage meter counts direct hits only. Test rooms use no save slots and leave your story progress and leaderboard records untouched.
 
 ## 0.22.2
 

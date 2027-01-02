@@ -71,6 +71,13 @@ var _still := false               # copying: play cards without drawing more
 var _skipped: Array[int] = []    # ruled out by a condition: not drawable again until the next cast
 var _fresh := true
 var trace: Array = []            # [slot, nesting level] in play order, used by the editor preview
+# Opt-in telemetry only observes decisions already taken by cast and _take.
+# A second probe could advance a shuffled deck. Never replay it for a report.
+var lab_collect := false
+var lab_wait := false
+var lab_need := -1.0
+var lab_balance := -1.0
+var lab_skip: Array[int] = []
 var _level := 0
 # what the rules did and why, for the editor. Nothing is written down in a fight.
 var tell := false
@@ -215,9 +222,17 @@ func has_cards() -> bool:
 func cast() -> Array:
 	## Fires once. Returns a shot tree, or [] when nothing could be cast.
 	idle = 0.0; used = 0; out_of.clear(); combo_used = false
+	if lab_collect:
+		lab_skip.clear()
+		lab_wait = false
+		lab_need = -1.0
+		lab_balance = mana
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
 	var need := minf(_asks(), pot.mana); waiting = mana < need; lack = maxf(need - mana, 0.0) / maxf(pot.regen * regen_mult, 0.1)
+	if lab_collect and waiting:
+		lab_wait = true
+		lab_need = need
 	if waiting: _starved = true; trace.clear(); wait_cast = clampf(lack, TICK, 0.15); wait_rech = 0.0; wait_all = wait_cast; return []      # what is next waits for its mana, and nothing cheaper goes first
 	if _fresh: _fresh = false; _any = false
 	_cd = [0.0, 0.0]; _rt = [0.0, 0.0]; _refresh = false; _wrapped = false; _nowait = false; _nest = 0; _starved = false; var pool := mana
@@ -322,6 +337,14 @@ func _take(inner: bool, primed := false) -> int:
 		if not (m.mana <= mana if alone else _fits(i, primed)):
 			if not alone: all = _pc; cost = _pn
 			_starved = true; skipped = true
+			if lab_collect:
+				# Preserve the first unaffordable group's cost and available mana.
+				if lab_skip.is_empty():
+					lab_need = cost
+					lab_balance = mana
+				for k in all:
+					if lab_skip.size() >= 24: break
+					if k not in lab_skip: lab_skip.append(k)
 			for k in all: _say("mana", k, cost, mana); if k in deck or k == i: deck.erase(k); discard.append(k)      # with a Revolving Door the group may reach into what has had its turn
 			continue
 		mana -= m.mana
