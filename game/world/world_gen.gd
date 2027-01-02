@@ -472,6 +472,7 @@ func lamp(x: float, z: float, yaw: float) -> void:
 func _city() -> void:
 	var c := Geo.CITY
 	const PITCH := 46.0
+	var mart := c + Vector2(-3.0, -3.0 * PITCH - 7.5)      # the shop is at North Terminal: nobody should have to go shopping beside a boss
 	for i in range(-5, 6):
 		var a := i * PITCH + PITCH * 0.5
 		if absf(a) > Geo.CITY_R: continue
@@ -498,7 +499,11 @@ func _city() -> void:
 				skyscraper(p.x, p.y, rng.randf_range(20, 27), rng.randf_range(20, 27), 18 + 95 * pow(fall, 1.2) * rng.randf_range(0.7, 1.25))
 			else:
 				for q in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
-					if rng.randf() < 0.88: skyscraper(p.x + q[0] * 8.2, p.y + q[1] * 8.2, rng.randf_range(10, 13), rng.randf_range(10, 13), rng.randf_range(9, 24) + 40 * fall * rng.randf())
+					if i == 0 and j == -3 and q[0] == 1 and q[1] == -1:      # the shop stands here. The tower is still dealt, or every card after it would be another one
+						var was := [kit, boxes, blk, poi]; kit = {}; boxes = PackedFloat32Array(); blk = blk.duplicate(); poi = poi.duplicate()
+						if rng.randf() < 0.88: skyscraper(p.x + q[0] * 8.2, p.y + q[1] * 8.2, rng.randf_range(10, 13), rng.randf_range(10, 13), rng.randf_range(9, 24) + 40 * fall * rng.randf())
+						kit = was[0]; boxes = was[1]; blk = was[2]; poi = was[3]
+					elif rng.randf() < 0.88: skyscraper(p.x + q[0] * 8.2, p.y + q[1] * 8.2, rng.randf_range(10, 13), rng.randf_range(10, 13), rng.randf_range(9, 24) + 40 * fall * rng.randf())
 			for q in [[-15.4, -8, 0.5], [15.4, 8, 1.5], [-8, 15.4, 1.0], [8, -15.4, 0.0]]: lamp(p.x + q[0], p.y + q[1], q[2] * PI)
 			if rng.randf() < 0.6: prop(pick(["vending", "hydrant", "trash", "bench"]), p.x + 14.6, p.y + rng.randf_range(-12, 12), PI * 0.5, 1, 12.12)
 			for q in 3:
@@ -519,10 +524,11 @@ func _city() -> void:
 		at(c.x + cos(a) * 55, 12, c.y + sin(a) * 55, -a)
 		part("box", Vector3(0, 0.8, 0), Vector3(3, 1.6, 6), Color("8d92a6"), 0, 0, Vector3.ZERO, true)
 		prop("oak", c.x + cos(a) * 55, c.y + sin(a) * 55, -1, 0.75, 13.5)
-	shop(c.x + 0, 12.0, c.y + 74.0 - 6, PI, "PAWA-MART FLAGSHIP", Geo.B.CITY)
+	shop(mart.x, 12.1, mart.y, PI, "PAWA-MART FLAGSHIP", Geo.B.CITY)
+	poi[-1].save_p = Vector3(c.x, 12.1, c.y + 68.0)      # where it was, beside the arena: saves know the map by where its places are
 	add_poi("station", Vector3(c.x + 23 + 5, 12.2, c.y + 64), {"n": "City Plaza"})
 	add_poi("station", Vector3(c.x - 24, 12.2, c.y - 161), {"n": "North Terminal"})
-	add_poi("gacha", Vector3(c.x - 26, 12.1, c.y + 58), {})
+	add_poi("gacha", Vector3(mart.x + 16.5, 12.15, mart.y - 5.0), {"save_p": Vector3(c.x - 26, 12.1, c.y + 58)})      # beside it, as in every town
 	add_poi("arcade", Vector3(c.x - 140, 12.2, c.y + 24), {})
 	add_poi("arcade", Vector3(c.x + 161, 12.2, c.y - 23), {})
 

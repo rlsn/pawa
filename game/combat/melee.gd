@@ -248,7 +248,7 @@ static func landed(p: Combat.Proj) -> void:
 func arc(p: Combat.Proj, dir: Vector3, r: float, cone: float, life: float) -> void:
 	if arcs.size() > 40: arcs[0].n.queue_free(); arcs.pop_front()
 	var n := MeshInstance3D.new(); var mt := ShaderMaterial.new(); mt.shader = preload("res://shaders/swing.gdshader"); n.mesh = mesh; n.material_override = mt; flip = -flip
-	for q in [["col", Vector3(p.col.r, p.col.g, p.col.b)], ["cone", cone], ["len", r], ["flip", flip], ["prog", 0.0], ["dip", 0.7 if cone < 6.0 else 0.0]]: mt.set_shader_parameter(q[0], q[1])
+	for q in [["col", Vector3(p.col.r, p.col.g, p.col.b)], ["cone", cone], ["len", r], ["flip", flip], ["prog", 0.0], ["dip", 0.7 if cone < 6.0 else 0.0], ["show", Fx.dim]]: mt.set_shader_parameter(q[0], q[1])
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3.ONE * -r, Vector3.ONE * 2.0 * r); add_child(n)
 	n.position = p.pos + p.look; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (clampf(0.45 / cone, 0.2, 0.9) if cone < 6.0 else 0.13) * flip)      # rolled around the aim, the narrow ones most, or you would only see its edge from behind. Its middle stays on whoever it is meant for
 	arcs.append({"n": n, "t": 0.0, "hold": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos + p.look - p.c.src.global_position if p.held else Vector3.ZERO})
@@ -257,7 +257,7 @@ var blades := []
 var steel_mesh: ArrayMesh
 
 func blade(at: Vector3, dir: Vector3, length: float, p: Combat.Proj, life: float) -> void:
-	if length < 0.1 or blades.size() >= 24: return
+	if length < 0.1 or blades.size() >= 24 or Fx.dim <= 0.0: return
 	if not steel_mesh:
 		var m := Mk.new()
 		# Diamond cross-section, dark spine and bevels tapering to a single point.

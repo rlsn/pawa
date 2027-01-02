@@ -38,7 +38,7 @@ const FAVOURITES := [          # by Geo.B. Every region has something common, un
 	["banana", "water", "coffee", "grapple", "magnet", "cloud", "duck", "m_wet", "critwet", "p_fins", "inhale", "dance"],
 	["card", "cease", "tips", "invoice", "shake40", "train", "mum", "clip", "ooo", "filler", "micro", "vending", "gossip", "army", "takeover", "orbital"],
 	["quills", "slowburn", "exit", "bleed", "vamp", "crew", "buck", "confetti", "hook", "steal", "nado", "recall", "hole"],
-	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid", "roundtrip", "divineblade"],
+	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid", "roundtrip", "divineblade", "getwell", "friendreq"],
 	["toaster", "hotpotato", "crunch", "brim", "critburn", "firecloud", "coffee", "m_fire", "tnt", "fire", "follow", "m_boom", "meteor", "dragon"],
 	["stare", "chaos", "forkspear", "lag", "wildcard", "phase", "later", "glitter", "laser", "echoes", "tele", "dup2", "hole", "nobody"],
 	["lift", "pigeon", "blower", "if_air", "plan", "zap", "float", "zerog", "m_zap", "p_jump", "wish", "call", "orbital"],

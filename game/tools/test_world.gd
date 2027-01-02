@@ -55,6 +55,11 @@ func _stack(d: WorldData) -> void:
 func _cans(d: WorldData) -> void:
 	## The drink machine beside every shop has room, and so has whoever stands in front of it. The map does not know about it, see Geo.CANS.
 	var bad := []; var b := d.boxes; var H := d.heights
+	var flat := func(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
+	var shops := d.poi.filter(func(p): return p.t == "shop"); var stops := d.poi.filter(func(p): return p.t == "station")
+	var risky: Array = shops.filter(func(p): return Geo.ARENAS.any(func(a): return a.p.distance_to(flat.call(p.p)) < a.r + 25.0)).map(func(p): return p.n); check("no shop is beside a boss %s" % [risky], risky.is_empty())
+	var far: Array = shops.filter(func(p): return stops.all(func(q): return flat.call(q.p).distance_to(flat.call(p.p)) > 45.0)).map(func(p): return p.n); check("and every shop is beside a station %s" % [far], far.is_empty() and shops.size() == Geo.TOWNS.size() + 1)
+	var lone: Array = shops.filter(func(p): return not d.poi.any(func(q): return q.t == "gacha" and flat.call(q.p).distance_to(flat.call(p.p)) < 32.0)).map(func(p): return p.n); check("and has a gacha machine near it %s" % [lone], lone.is_empty())
 	for s in d.poi.filter(func(p): return p.t == "shop"):
 		var o := Transform3D(Basis(Vector3.UP, s.yaw), s.p) * Transform3D(Basis(), Geo.CANS); var back := o.affine_inverse()
 		for c in d.props: for t in d.props[c]:

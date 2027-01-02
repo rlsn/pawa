@@ -2596,6 +2596,73 @@ func s_frames() -> void:
 	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
 
+func s_pals() -> void:
+	## What friends shoot can be faded in the settings. What you shoot and what is shot at you cannot.
+	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; go(0, 330); P.yaw = 0.0; P.pitch = 0.05; Game.tut = {"move": 1}; await wait(0.8); var C := Combat.I; var qs := []
+	for i in 3:
+		var q := Puppet.new(); q.pid = 90 + i; q.pname = ["Mango", "Pixel", "Noodle"][i]; q.color = i * 2 + 1; get_parent().add_child(q); Game.puppets[90 + i] = q; q.visible = true; q.got = true
+		var at := P.global_position + Vector3([-5.0, 4.0, 7.0][i], 0.0, -2.0 - i); at.y = World.I.height(at.x, at.z); q.position = at; q.tp = at; qs.append(q)
+	var tree := func(slots: Array) -> Array: var p := Mods.starter_potential(Mods.LATENT).duplicate(); p.cap = 10; p.mana = 900; return Power.new(p, slots).cast()
+	var shot := func(slots: Array, from: Vector3, dir: Vector3) -> Array: return [0, tree.call(slots), from, dir, 7, 1.0, 1.0, 1.0, 0.0, 0.0]
+	var builds := [["x3", "fire", "rocket", "buck"], ["x3", "bees", "laser", "molotov"], ["x3", "axe", "nade", "plasma"]]
+	var all := func() -> void:
+		for i in 3: qs[i].age = 0.0; qs[i]._cast(shot.call(builds[i], qs[i].center() + Vector3.FORWARD, Vector3(-0.1 * (i - 1), 0.06, -1.0).normalized()))
+	for v in [1.0, 0.4, 0.0]:
+		Game.settings.pals = v; C.clear(); await wait(1.2); seed(1)
+		for _k in 4: all.call(); await wait(0.25)
+		C.cast(Player.ctx(shot.call(["pulse"], P.center(), Vector3.FORWARD), true, P), tree.call(["pulse"]), P.center() + Vector3.FORWARD, Vector3.FORWARD); await wait(0.1)
+		var theirs: Array = C.projs.filter(func(p): return p.c.src != P); var own: Array = C.projs.filter(func(p): return p.c.src == P); await snap()
+		check("at %d%% that much is left of what friends shoot (%d shots), and all of yours (%d)" % [roundi(v * 100), theirs.size(), own.size()], not theirs.is_empty() and not own.is_empty() and theirs.all(func(p): return is_equal_approx(Combat.seen(p.c), v)) and own.all(func(p): return Combat.seen(p.c) == 1.0) and Fx.dim == 1.0)
+	Game.settings.pals = 0.5; C.clear(); var c: Dictionary = Player.ctx(shot.call(["pulse"], P.center(), Vector3.FORWARD), false, qs[0]); var foe := C.hostile_ctx(null, 1.0); check("what is shot at you stays as it is", Combat.seen(foe) == 1.0)
+	for kind in ["fire", "tox", "heal"]: C.add_zone(kind, P.global_position + Vector3(0, 0, -8), 3.0, 1.0, 1.0, 0, c)
+	var a := C.zones.map(func(z): return z.node.material_override.get_shader_parameter("col").a); check("their fire and poison fade, a place that heals does not %s" % [a], a == [0.5, 0.5, 1.0]); await wait(0.2)
+	var pi := Fx.I.pi; Fx.dim = 0.0; Fx.boom(P.center(), 3.0, 0, Color.WHITE); Fx.dim = 1.0; check("nothing at all is drawn at 0%", Fx.I.pi == pi)
+	var u: Ui = Game.ui; u.open_pause(); u.menu._side("settings"); await wait(0.5); check("there is a slider for it", u.menu._hit("pals").size() > 0); await snap(); u.menu._set_slider(0.25, "pals", 0.0, 1.0); u.menu._settle(); check("and it is written down", is_equal_approx(Worlds.read(Game.me_file).settings.pals, 0.25)); u.close_all()
+	for q in qs: Game.puppets.erase(q.pid); q.queue_free()
+	C.clear(); await wait(0.2)
+
+func s_healer() -> void:
+	## Get Well Soon and Friend Request, with somebody made of cardboard for the friend. s_healhost has a real one.
+	Enemies.I.clear(); Enemies.I.paused = true; go(0, 330); P.yaw = 0.0; Game.tut = {"move": 1}; P.bot = {"x": 1}; await wait(0.8); var C := Combat.I
+	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; q.visible = true; q.got = true
+	var put := func(o: Vector3) -> void: q.position = P.global_position + o; q.position.y = World.I.height(q.position.x, q.position.z); q.tp = q.position
+	var tree := func(slots: Array) -> Array: var p := Mods.starter_potential(Mods.LATENT).duplicate(); p.cap = 12; p.mana = 900; return Power.new(p, slots).cast()
+	var theirs := func(slots: Array, aim: Vector3) -> float:      # the friend shoots from where they stand. What I gain from it
+		C.clear(); P.max_hp = 100.0; P.hp = 40.0; P.hurt_t = 0.0; q.age = 0.0; var from := q.center() + aim * 0.8; q._cast([0, tree.call(slots), from, aim, 5, 1.0, 1.0, 1.0, 0.0, 0.0]); var rest := 0.0; var was := P.hp
+		for _i in 120: await get_tree().physics_frame; rest = maxf(rest, P.hp - was)
+		return rest
+	var me := func() -> Vector3: return (P.center() - q.center()).normalized()
+	put.call(Vector3(0, 0, -12)); await wait(0.2); var base := await theirs.call(["spark"], me.call()) as float; var one := await theirs.call(["getwell"], me.call()) as float
+	check("a friend's card heals 1 HP (%.2f, %.2f without)" % [one, base], absf(one - base - Asc.heal()) < 0.3)
+	var strong := await theirs.call(["crunch", "getwell"], me.call()) as float; check("2.5 times the damage is 2.5 times that (%.2f)" % strong, absf(strong - base - 2.5 * Asc.heal()) < 0.4)
+	var off: Vector3 = me.call().rotated(Vector3.UP, 0.6); var miss := await theirs.call(["getwell"], off) as float; var bent := await theirs.call(["friendreq", "getwell"], off) as float; check("aimed past me it misses, with Friend Request it finds me (%.2f, %.2f)" % [miss, bent], miss - base < 0.3 and bent - base > 0.6)
+	var found := 0
+	for a in [-1.5, -1.0, -0.6, -0.3, 0.3, 1.0, 1.5]: if await theirs.call(["friendreq", "getwell"], me.call().rotated(Vector3.UP, a)) > 0.6: found += 1
+	check("and from nearly any side (%d of 7)" % found, found >= 6)
+	var mine := func(slots: Array, aim: Vector3) -> void: C.clear(); var a := [0, tree.call(slots), P.center() + aim, aim, 5, 1.0, 1.0, 1.0, 0.0, 0.0]; C.cast(Player.ctx(a, true, P), a[1], a[2], a[3])
+	P.hp = 40.0; var him := func() -> Vector3: return (q.center() - P.center()).normalized()
+	mine.call(["getwell"], him.call()); await wait(0.1); await snap(); var h0 := P.hp; await wait(0.5); check("it ends at the friend, and heals nobody who shot it", C.projs.is_empty() and P.hp - h0 < 0.5)
+	mine.call(["pulse"], him.call()); await wait(0.5); check("anything else flies through friends as before", not C.projs.is_empty() and C.projs[0].pos.distance_to(P.center()) > 14.0)
+	q.down = true; mine.call(["friendreq", "getwell"], him.call().rotated(Vector3.UP, 0.5)); await wait(0.1); check("nobody is found who is down", C.projs.all(func(p): return p.pal == null)); q.down = false
+	mine.call(["friendreq", "long", "pulse"], him.call().rotated(Vector3.UP, 0.5)); await wait(1.0); var near: float = C.projs[0].pos.distance_to(q.center()) if not C.projs.is_empty() else 99.0; check("other shots stay around the friend (%.1f m)" % near, near < 16.0)
+	var e := _mob(Vector3(0, 0, -6)); e.maxhp = 900.0; e.hp = 900.0; put.call(Vector3(9, 0, -9)); await wait(0.1); mine.call(["getwell"], (e.center() - P.center()).normalized()); await wait(0.5); check("a monster only feels a sting (%.1f)" % (900.0 - e.hp), e.hp < 900.0 and e.hp > 890.0); Enemies.I.clear()
+	var f := Power.estimate(tree.call(["crunch", "getwell"])); check("the forecast knows (%.2f)" % f.heal, is_equal_approx(f.heal, 2.5) and f.tags.has("pats")); f = Power.estimate(tree.call(["friendreq", "spark"])); check("and what the other one does", f.tags.has("cling"))
+	Game.puppets.erase(99); q.queue_free(); C.clear()
+
+func s_healhost() -> void:
+	## Pairs with s_healjoin through a running server: the guest shoots cards past the host, who gets better.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
+	Enemies.I.paused = true; go(0, 330); P.max_hp = 1000.0; P.hp = 200.0; _signal(Net.room); while Game.puppets.is_empty(): await wait(0.1)
+	var got := [0.0]; var was := P.hp; var ok := func() -> bool:
+		P.max_hp = 1000.0; if P.hp > was and P.hp - was < 8.0 and not Combat.I.projs.is_empty(): got[0] += P.hp - was
+		P.hp = 200.0; was = 200.0; return got[0] >= 5.0
+	var well: bool = await _until(ok, 25.0); check("cards from a real friend heal (%.1f)" % got[0], well); _signal("bye"); await wait(1.0); Net.leave()
+func s_healjoin() -> void:
+	await _perk_stage(); await wait(0.8); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.2); Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	P.god = true; P.bot = {"x": false}; go(0, 342); P.yaw = 0.3; P.pitch = 0.0; check("the host is there", await _until(func(): return not Game.puppets.is_empty(), 15.0)); await wait(0.6)
+	equip(0, ["friendreq", "getwell", "friendreq", "getwell"]); P.bot = {"fire0": true}; await _awaits("bye"); P.bot = {"x": false}; await wait(0.3)
+
 func s_video() -> void:
 	## The graphics settings one by one, and the half of the HUD that is only drawn now and then.
 	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; go(0, 330); Game.tut = {"move": 1}; await wait(0.8); var u: Ui = Game.ui; var vp := get_viewport(); var W := World.I; var st: Dictionary = Game.settings

@@ -306,13 +306,13 @@ func stagger() -> void:
 func freeze() -> void: if not boss and not dead: chill = 0.0; frz = 2.2; wind = 0.0; burn = 0.0
 
 ## What a hit can leave on a monster, and the most of it anybody can ask for: seconds, except for drop (damage when it lands) and
-## bleed (damage per metre). Bosses only bleed. The host decides, and nobody can be kept in the same state for good, see WEARY.
+## bleed (damage per metre). "to" is no woe but the place a yank goes to, when that is not whoever did it. Bosses only bleed. The host decides, and nobody can be kept in the same state for good, see WEARY.
 const WOES := {"stun": 2.0, "quiet": 5.0, "aloft": 3.0, "drop": 1e200, "asleep": 6.0, "scared": 4.0, "lost": 5.0, "rooted": 5.0, "yank": 1.0, "small": 10.0, "bleed": 1e200}
 const WEARY := 2.2             # times as long as it lasted, before the same thing works again
 const BLEED := 6.0             # seconds
 const LIFT := 2.4              # metres up
 var quiet_t := 0.0; var aloft_t := 0.0; var drop := 0.0; var drop_by := 0; var falls := false; var sleep_t := 0.0; var scared_t := 0.0; var scarer: Node3D = null; var lost_t := 0.0; var root_t := 0.0; var small_t := 0.0
-var yank_t := 0.0; var yanker: Node3D = null; var bleed_t := 0.0; var bleed_d := 0.0; var bleed_by := 0; var trod := Vector3.ZERO; var weary := {}
+var yank_t := 0.0; var yanker: Node3D = null; var yank_to := Vector3.INF; var bleed_t := 0.0; var bleed_d := 0.0; var bleed_by := 0; var trod := Vector3.ZERO; var weary := {}
 
 func afflict(d: Dictionary, from: int) -> void:
 	## On the host, along with the damage of a hit. What it is made of comes from somebody else's machine.
@@ -334,7 +334,7 @@ func afflict(d: Dictionary, from: int) -> void:
 			"scared": scared_t = v; scarer = who
 			"lost": lost_t = v; target = null
 			"rooted": root_t = v; pounce = false; dash_w = 0.0; dash_go = 0.0
-			"yank": yank_t = 0.7; yanker = who; _hush()
+			"yank": yank_t = 0.7; yanker = who; yank_to = d.to if d.get("to") is Vector3 and d.to.is_finite() else Vector3.INF; _hush()
 	if aloft_t <= 0.0 and not falls: drop = 0.0
 func _hush() -> void: cue.clear(); plan = ""; winding = false; wind = 0.0; pounce = false; dash_w = 0.0; dash_go = 0.0
 func bites() -> float: return dm * (0.5 if small else 1.0)
@@ -346,8 +346,9 @@ func _suffer(dt: float) -> bool:
 	_bleed(dt)
 	if aloft_t > 0.0 or falls: _hang(dt); return true
 	if yank_t > 0.0:
-		yank_t -= dt; if not is_instance_valid(yanker): yank_t = 0.0; return false
-		var o: Vector3 = yanker.global_position - position; var gap := o.length() - rad - 1.8; if gap <= 0.2: yank_t = 0.0; return false
+		yank_t -= dt; var spot := yank_to.is_finite(); if not spot and not is_instance_valid(yanker): yank_t = 0.0; return false
+		var to := yank_to - Vector3.UP * half if spot else yanker.global_position; if spot: to.y = maxf(to.y, World.I.height(to.x, to.z, yank_to.y + 1.0))      # its middle goes there, its feet stay above the ground
+		var o: Vector3 = to - position; var gap := o.length() - rad - (0.5 if spot else 1.8); if gap <= 0.2: yank_t = 0.0; return false
 		position += o.normalized() * minf(gap, 48.0 * dt); position.y = maxf(position.y, World.I.height(position.x, position.z, position.y + 1.0)); vel = Vector3.ZERO; kbv = Vector3.ZERO; grounded = false; return true
 	if asleep: _physics(Vector3.ZERO, dt); return true
 	if scared_t > 0.0 and is_instance_valid(scarer) and not is_dummy():

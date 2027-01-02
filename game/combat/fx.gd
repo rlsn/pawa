@@ -24,7 +24,9 @@ const BURST := 500.0             # and at once: a chain of a hundred blasts in o
 var room := 1.0                  # what part of a burst is drawn
 var booms := 0                   # blasts since the last picture
 var asked := 0.0; var rate := 0.0      # how many bursts wanted since the last picture, and a second
+static var dim := 1.0            # how much is left of what is drawn right now: less while the shots of a friend are at work, see Combat.seen
 static func many(n: float) -> int:
+	if dim <= 0.0: return 0
 	var k := n * I.detail; I.asked += k; var fit := I.room if I.asked < BURST else minf(I.room, BURST / I.asked)
 	return int(k) if fit >= 1.0 else int(k * fit + randf())
 
@@ -76,7 +78,8 @@ func _process(dt: float) -> void:
 
 static func p(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1: float, grav := 0.0, drag := 0.0, add := 1.0, stretch := 0.0, shape := 0.0, spin := 0.0) -> void:
 	var f := I
-	if f == null: return
+	if f == null or dim <= 0.0: return
+	if dim < 1.0: col.a *= dim
 	f.pi = (f.pi + 1) % NP
 	f._put(f.pm, f.pi, Transform3D(vel, Vector3(f.now, life, grav), Vector3(s0, s1, drag), pos), col, Color(add, spin, stretch, shape))
 
@@ -103,13 +106,15 @@ static func smoke(pos: Vector3, col: Color, n: int, size: float, rise := 1.5) ->
 	for i in many(n): p(pos + rv() * size * 0.5, rv() * size * 1.1 + Vector3.UP * rise, Color(col.r, col.g, col.b, 0.34), randf_range(0.4, 0.95), size * 0.22, size * randf_range(0.4, 0.75), -1.0, 2.2, 0.0, 0.0, 2.0)
 
 static func shell(pos: Vector3, r: float, col: Color, life := 0.45, ring := false) -> void:
-	var f := I
+	var f := I; if dim <= 0.0: return
+	if dim < 1.0: col.a *= dim
 	f.si = (f.si + 1) % NS
 	f.sm.set_instance_transform(f.si, Transform3D(Vector3(f.now, life, r), Vector3(1.0 if ring else 0.0, 0, 0), Vector3.ZERO, pos))
 	f.sm.set_instance_color(f.si, col)
 
 static func beam(a: Vector3, b: Vector3, col: Color, w := 0.25, life := 0.18) -> void:
-	var f := I
+	var f := I; if dim <= 0.0: return
+	if dim < 1.0: col.a *= dim
 	f.bi = (f.bi + 1) % NB
 	f.bm.set_instance_transform(f.bi, Transform3D(b - a, Vector3(f.now, life, w), Vector3.ZERO, a))
 	f.bm.set_instance_color(f.bi, col)
@@ -126,7 +131,8 @@ static func bolt(a: Vector3, b: Vector3, col: Color, w := 0.22) -> void:
 
 static var gain := 1.0      # flashes reach further in the dark places
 static func light(pos: Vector3, col: Color, e: float, rng: float, life := 0.25) -> void:
-	e *= gain; rng *= sqrt(gain)
+	if dim <= 0.0: return
+	e *= gain * dim; rng *= sqrt(gain)
 	var best := 0
 	for i in I.lights.size():
 		if I.lights[i][1] < I.lights[best][1]: best = i
@@ -150,7 +156,7 @@ static func boom(pos: Vector3, r: float, el: int, col: Color) -> void:
 	var cam := I.get_viewport().get_camera_3d()
 	if cam: I.add_shake(r * 0.09 / (1.0 + cam.global_position.distance_to(pos) * 0.06))
 
-func add_shake(v: float) -> void: shake = minf(maxf(shake, v) + v * 0.25, 1.3)
+func add_shake(v: float) -> void: v *= dim; shake = minf(maxf(shake, v) + v * 0.25, 1.3)
 
 static func word(pos: Vector3, txt: String, col: Color, big := false, life := 0.0) -> void:
 	number(pos, 0.0, col, big, txt); if life > 0.0: I.numbers[-1].life = life      # says what happened, so it stays when damage numbers are off

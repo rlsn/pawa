@@ -7,6 +7,18 @@
 - A drink brings 30% of its price, like a module. The card of a drink says how much, and Undo takes a sale back.
 - On a controller, LT and A also scrap modules when you do not let go of A at once.
 
+**Healing friends**
+- New module: Get Well Soon, a common shot that heals every friend it hits for 1 HP. Multishots, damage multipliers, piercing and triggers work on friends as well.
+- New module: Friend Request, an uncommon modifier that makes shots curve toward the nearest friend.
+
+**Easier to see in company**
+- New in the settings: Visibility of friends' shots. It fades what your friends shoot, with its blasts, beams, pools and sword arcs, all the way to nothing. What you shoot and what is shot at you stays as it is, and so do places that heal or shield.
+
+**Changes**
+- Talent Acquisition brings a monster to where it was cast. Out of a trigger that is where the trigger went off, and for a gnome or a decoy it is where they stand. Thrown by hand, it still brings them to you.
+- Angry Bees are four bees of 5 damage instead of five of 6, and each takes 50% of added damage instead of 70%. That is a third less on their own and about 40% less with damage modules. They fly for 2.8 s instead of 3.5 s. Monsters that throw bees are weaker for it as well, the Beehive is as strong as before.
+- The shop and the gacha machine of Pawa City have moved from the edge of THE ALGORITHM's arena to the metro station North Terminal. Saved worlds keep everything.
+
 ## 0.25.0
 
 **Shots leave monsters where they are**

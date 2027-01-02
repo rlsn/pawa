@@ -1170,6 +1170,21 @@ func s_gags4() -> void:
 	await wait(0.2); check("G2 a boss puts up with none of it", not (bo.asleep or bo.rooted or bo.aloft or bo.small or bo.quiet or bo.lost)); Enemies.I.clear(); Game.boss = null
 	get_parent().to_title(); await wait(0.3)
 
+func s_hook() -> void:
+	## Where Talent Acquisition brings a monster when it was not thrown by hand.
+	var o := await _gag_room()
+	for row in [["spark_tm", "hook"], ["spark_tm", "split", "hook"], ["spark_t", "hook"]]:      # out of a trigger it goes to where that went off: in mid-air, or off to the side where the shot landed
+		await _clean(o); var e := _foe_at(o, 0, -30); await wait(0.2); var from := P.center() + Vector3.FORWARD; var ground := Vector3(o.x, World.I.height(o.x, o.z - 14.0, o.y + 2.0), o.z - 14.0); var aim := e.center() if row[0] == "spark_tm" else ground
+		var went := Vector3.INF; var on := false; mine(row, from, (aim - from).normalized())
+		for _f in 180:      # a pull is over in no time, and then it walks away
+			await get_tree().physics_frame
+			if not went.is_finite():
+				for p in Combat.I.projs: if p.d.id == "hook": went = p.reel; e.position = p.pos + p.vel.normalized() * 8.0 - Vector3.UP * e.half; break      # aiming is not what this is about
+			if e.yank_t > 0.0: on = true
+			elif on: break
+		var off: float = Vector2(e.position.x - went.x, e.position.z - went.z).length()
+		check("G2 %s brings it to where it was cast (%s, %.1f m from there, %.1f m from you)" % [row, "hooked" if on else "missed", off, e.position.distance_to(P.position)], on and went.is_finite() and off < e.rad + 1.5 and e.position.distance_to(P.position) > 7.0)
+
 func s_gags5() -> void:
 	## Those that stand somewhere, run, wait or do something to you. A lucky hit would do twice what is asked for.
 	var o := await _gag_room(); for id in ["inhale", "recall"]: Mods.get_mod(id).cr = 0.0
