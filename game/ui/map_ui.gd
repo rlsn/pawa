@@ -107,7 +107,7 @@ func _hidden(r: int) -> void:
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
 	_me(w2.call(Game.player.global_position))
 	var x: float = side.x; var y: float = side.y; var bw: float = side.w; Kit.text(self, Vector2(x, y), Loc.t(Geo.BIOME_NAME[b]), 46, Color.WHITE, "head", 0, bw); y += 32
-	Kit.text(self, Vector2(x, y), Loc.f("Level {0}", [Floors.lv(b) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[b]), 17, col.lightened(0.35), "bold", 0, bw); y += 44
+	Kit.text(self, Vector2(x, y), Loc.f("Level {0}", [Floors.wild(b) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[b]), 17, col.lightened(0.35), "bold", 0, bw); y += 44
 	Kit.boss(self, Vector2(x + 13, y), a.boss, 0.93); Kit.text(self, Vector2(x + 40, y + 1), Loc.t(Geo.BOSS_NAME[a.boss]), 20, Color.WHITE, "bold", 0, bw - 42); Kit.text(self, Vector2(x + 40, y + 18), Loc.t("Defeated") if dn else Loc.t(Geo.BOSS_SUB[a.boss]), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += 56
 	var wk: String = Weather.I.kind[b]; var wd: Dictionary = Weather.K[wk]; draw_circle(Vector2(x + 13, y), 15, Color("2a2440"), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(x + 3, y - 10, 20, 20), false); Kit.text(self, Vector2(x + 40, y + 6), Loc.t(wd.n), 20, wd.c.lightened(0.3), "bold", 0, bw - 42); y += 38
 	y += Kit.wrap(self, Vector2(x, y), Loc.t(wd.d), bw, 16, Color(1, 1, 1, 0.85)) + 24; y += Kit.wrap(self, Vector2(x, y), Loc.t(Realms.HINT[r]), bw, 16, Kit.SUN) + 24; Kit.wrap(self, Vector2(x, y), _fond(b), bw, 16, Color(1, 1, 1, 0.85))
@@ -130,7 +130,7 @@ func _folk(w2: Callable, r: int, tip := {}) -> Dictionary:
 		var v: Vector2 = w2.call(p); if not _seen(v): continue
 		var h := hot("f" + w, Rect2(v - Vector2(12, 12), Vector2(24, 24))); var k := 1.0 + 0.3 * h; draw_circle(v, 11.0 * k, Kit.INK, true, -1, true); draw_circle(v, 8.5 * k, Story.WHO[w].c, true, -1, true)
 		for d in [-1, 1]: draw_circle(v + Vector2(d * 3.2, -1.0) * k, 1.7 * k, Kit.INK, true, -1, true)
-		if hover == "f" + w: tip = {"p": v, "t": Loc.t("Radio" if w == "thea" else Story.WHO[w].n), "s": Loc.t("Here to talk") if str(s[3]) == "" else Loc.f("Level {0}", [Floors.lv(World.I.biome(p.x, p.z, p.y)) + Story.up(str(s[3])) + 1]) + "\n" + Loc.t("Fights whoever asks for it")}
+		if hover == "f" + w: tip = {"p": v, "t": Loc.t("Radio" if w == "thea" else Story.WHO[w].n), "s": Loc.t("Here to talk") if str(s[3]) == "" else Loc.f("Level {0}", [Floors.front() + 1]) + "\n" + Loc.t("Fights whoever asks for it")}
 	return tip
 
 func _ping(v: Vector2) -> void:
@@ -181,12 +181,12 @@ func _world() -> void:
 	var put: Array[Rect2] = []; var dots := hots.filter(func(h): return h[1].left(1) in ["t", "b"]).map(func(h): return h[0].grow(-5.0)); var home: int = Weather.I.at_biome
 	for i in Geo.MAIN:
 		var city: bool = i == Geo.B.CITY; var c: Vector2 = Geo.CITY if city else Geo.town(i).p; var q: Vector2 = w2.call(Vector3(c.x, 0, c.y)) + Vector2(0, 28 if not city else 40); if not _seen(q, -12.0) or not fog.known(0, c.x, c.y): continue
-		var t := Loc.t(Geo.BIOME_NAME[i]); var n := str(Floors.lv(i) + 1); var sky := maxf(near, 1.0 if i == home else 0.0); var tw := Kit.width(t, 16, "bold"); var w := tw + 32 + 26 * sky; q.x = clampf(q.x, o.x + w * 0.5 + 6, o.x + m - w * 0.5 - 6)
+		var t := Loc.t(Geo.BIOME_NAME[i]); var n := str(Floors.wild(i) + 1); var sky := maxf(near, 1.0 if i == home else 0.0); var tw := Kit.width(t, 16, "bold"); var w := tw + 32 + 26 * sky; q.x = clampf(q.x, o.x + w * 0.5 + 6, o.x + m - w * 0.5 - 6)
 		var box := Rect2(q.x - w * 0.5, q.y - 12, w, 24); if (put + dots).any(func(z): return z.intersects(box)): q.y -= 58.0; box.position.y -= 58.0      # above the station instead
 		put.append(box); var x := box.position.x; Kit.box(self, Rect2(x, q.y - 11, 26, 22), Geo.BIOME_COLOR[i].darkened(0.42), Kit.INK, 2, 7); Kit.text(self, Vector2(x + 13, q.y + 5), n, 14, Color.WHITE, "num", 1); Kit.text(self, Vector2(x + 32, q.y + 6), t, 16, Color.WHITE, "bold", 0, 0.0, 7)
 		var wk: String = Weather.I.kind[i]; var wd: Dictionary = Weather.K[wk]
 		if sky > 0.02: var wc := Vector2(x + 32 + tw + 15, q.y); draw_circle(wc, 11, Color(Kit.INK, sky), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(wc - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, sky))      # elsewhere it is a line in the box
-		if hot("bio%d" % i, box) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Floors.lv(i) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d) + "\n" + _fond(i)}
+		if hot("bio%d" % i, box) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Floors.wild(i) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d) + "\n" + _fond(i)}
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == 0: _ping(w2.call(Game.marks[f].p))
 	for q in Hud.pals(): if Geo.where(q.global_position) == 0: _mate(w2.call(q.global_position), q)
 	_me(w2.call(here)); if not travel: tip = _chips(_any, true, tip)

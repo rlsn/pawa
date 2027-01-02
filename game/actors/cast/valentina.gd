@@ -1,6 +1,7 @@
 extends Persona
-## THE ALGORITHM, and who everybody sees in it. The first half is the eye. Then it shuts, its screens fly out and become an audience, and VALENTINA steps
-## onto the stage: she wants you in the light, she wants you to look, and she knows what you will do next. Her story is in core/tales/valentina.gd.
+## THE ALGORITHM is an eye, and everybody sees the same face in it. Once it has shut for good its screens are an audience, and VALENTINA stands on the stage
+## for whoever comes up: she wants you in the light, she wants you to look, and she knows what you will do next. What the eye does is in this file as well,
+## see human(). Her story is in core/tales/valentina.gd.
 
 const LIGHT_R := 5.6
 const SEATS := 36.0            # how far away the audience sits
@@ -16,8 +17,8 @@ var glance := {}               # host: who was looking at her
 var stare := 0.0; var ending := false; var dark := 0; var plain := false      # plain: she has taken all of it off
 
 func _init() -> void:
-	who = "valentina"; near_r = [9.0, 15.0]
-	cards = {"valentina_spot": "In the Spotlight", "valentina_next": "You'd Do This Next", "valentina_encore": "Encore!", "valentina_duet": "Duet", "valentina_mail": "Fan Mail", "valentina_eyes": "Eyes on Me", "valentina_last": "One Last Song"}
+	who = "valentina"; brings = "algorithm"; near_r = [9.0, 15.0]
+	cards = {"valentina_spot": "In the Spotlight", "valentina_next": "You'd Do This Next", "valentina_encore": "Encore!", "valentina_duet": "Duet", "valentina_mail": "Fan Mail", "valentina_eyes": "Eyes on Me", "valentina_last": "One Last Song", "valentina_steps": "Follow My Steps", "valentina_lasers": "Light Show", "valentina_requests": "Requests from the Audience", "valentina_roses": "Roses", "valentina_curtain": "Curtain Call", "valentina_autograph": "Autograph"}
 func _v(d: Dictionary) -> void: super({"c": 6, "c2": 2}.merged(d, true) if out else d)
 func _model() -> void: super(); if Story.home("valentina"): big = 2.0; if doll: doll.scale = Vector3.ONE * big      # without the lights she is not that tall
 
@@ -27,7 +28,7 @@ func _dress() -> void:
 	m.ball(Vector3(0, 0.29, 0), Vector3.ONE * 0.1, Color("c9d0e2"), 8, 6); m.cyl(Vector3(0, 0.285, 0), 0.105, 0.105, 0.025, Color("ffc533"), 8); for s in [-1.0, 1.0]: Guise.star(m, Vector3(0, 0.0, s * 0.055), 0.05, Color("ffc533"), Vector3.ZERO, 0.02)
 	mic = _held(m)
 func _come() -> void:
-	was_at = position; cheer = 1.0; Sfx.at("roar_algorithm", position, 0.0, 1.3); _later(0.9, func(): _confetti(position, 40); Sfx.at("pickup_rare", position, 4.0))
+	was_at = World.I.stand(Geo.arena("algorithm")) if position.distance_to(arena) < arena_r else position; cheer = 1.0; Sfx.at("roar_algorithm", position, 0.0, 1.3); _later(0.9, func(): _confetti(position, 40); Sfx.at("pickup_rare", position, 4.0))
 	for k in 6: _later(0.2 * k, func(): Fx.beam(_gnd(position) + _dir(k * TAU / 6.0) * 7.0, position + _dir(k * TAU / 6.0) * 3.0 + Vector3.UP * 26.0, PINK if k % 2 else GOLD, 1.1, 2.4); Sfx.at("slot", position, 0.0, 0.9 + 0.1 * k))
 func _go() -> void:
 	_unlit(); _send_off(); stare = 0.0; ending = Story.page.get("said", {}).get("valentina.bow", "") == "va_end"; dark = 0
@@ -40,7 +41,7 @@ func _exit_tree() -> void: super(); _unlit()
 func _confetti(q: Vector3, n: int) -> void:
 	for i in n: Fx.p(q + Fx.rv() * 3.0 + Vector3.UP * 3.0, Fx.rv() * 8.0 + Vector3.UP * 9.0, [PINK, GOLD, Color("5cf2ff"), Color.WHITE][i % 4], 2.6, 0.2, 0.16, 6.0, 1.4, 0.0, 0.0, 2.0, 6.0)
 
-# ------------------------------------------------------------------ the eye. It was the last thing in everybody's way before she came out of it, so each of its six asks for two things at once
+# ------------------------------------------------------------------ the eye. It is the last thing in everybody's way, so each of its six asks for two things at once
 func _wheel(n: int, s: float, a: float, o := {}) -> void: super(n, s, a, {"life": 4.7}.merged(o, true) if not out else o)      # as far as anybody stands from it, and no further: there is enough in the air already
 func _hops(l: Array) -> void: for t in l: _then(t, func(): _act("roar"); _ring(_gnd(position), 60.0, 20.0, 9.0))
 func _a_feed() -> float: _hops([2.9]); return super()      # go along with the gap, and hop
@@ -113,6 +114,50 @@ func _a_valentina_eyes() -> float:       # look at her when she says so. That is
 			if not_you.is_empty(): _wheel(22, 8.0, w * 0.4)
 			if w == 1: _ring(_gnd(position), 46.0, 18.0, 14.0))))
 	_beat(1.4, 6.0, func(i): _wheel(12, 7.0, i * 0.33)); return 7.0
+func _a_valentina_steps() -> float:      # she shows you once, slowly, and nothing happens. Then it goes the same way again, and the music has got faster
+	_named("valentina_steps"); var slow := 0.62 * lerpf(1.3, 1.0, rush); var n := 6
+	for w in 2: _then(0.2 + (slow * n + 1.0) * w * 0.82, func():
+		var c: Vector3 = target.global_position; var a := randf() * TAU; var way := _side(); var l := range(n).map(func(k): return _gnd(c + _dir(a + way * k * 2.0) * (5.2 if k % 2 else 3.0)))
+		for k in n: sched(slow * 0.75 * k, func(): _act("step", [l[k], k + 1]); _tele(l[k], 4.0, 1.0, 0.0))
+		for k in n: sched(1.0 + slow * 0.75 * n * 0.62 + slow * 0.42 * k, func(): _tele(l[k], 4.0, 0.95, 19.0); _v({"wait": 0.95, "f": "ring", "at": _hip(l[k]), "u": _dir(k * 0.9), "n": _many(8), "s": 7.5 * _pace(), "r0": 0.8, "life": 3.2})))
+	_beat(0.9, slow * n * 1.9 + 1.6, func(i): _volley(4 + i % 2, 0.7, 10.0), 0.9); return 0.2 + (slow * n + 1.0) * 0.82 + 1.0 + slow * n * 1.1 + 0.9
+func _seat(i: int) -> Vector3: return _gnd(arena + _dir(i * TAU / 10.0 + bt * 0.03) * 30.0)
+func _a_valentina_lasers() -> float:     # every screen has a lamp, and all of them have found you. Three at a time
+	_named("valentina_lasers"); var gap := lerpf(1.15, 0.92, rush); var at := randi() % 10; var way := 3 if randf() < 0.5 else 7
+	for w in 6: _then(0.2 + gap * w, func():
+		_act("beat"); for k in 3: var q := _seat(at + w * way + k * 3); var d: Vector3 = target.global_position + target.velocity * 0.35 * float(k == 0) + _way() * 1.5 * k - q; d.y = 0.0; _act("lamp", [q]); _line(q, d, 62.0, 1.5, 1.05, 19.0))
+	_beat(0.5, gap * 6.0, func(i): _wheel(14, 8.0, i * 0.24), 0.9); return gap * 6.0 + 1.0
+func _a_valentina_requests() -> float:   # from the left, from the right, and everybody wants a different one
+	_named("valentina_requests"); var c: Vector3 = target.global_position; var a := randf() * TAU
+	_beat(0.3, SPELL - 0.4, func(i):
+		for s in [1.0, -1.0]: var q := _hip(c + _dir(a + s * i * 0.24 * _slack() + (0.0 if s > 0.0 else PI)) * 20.0); var d := _hip(c) - q; _v({"f": "ring", "at": q, "u": d, "n": 2 + int(heat > 0.5), "arc": 0.7, "s": 9.5 * _pace(), "r0": 0.4, "life": 4.0, "c": 6 if s > 0.0 else 5, "c2": 2, "look": Barrage.HEART if s > 0.0 else Barrage.STAR}), 0.7)
+	_beat(1.8, SPELL, func(i): _bomb(_place(i, 2.0, 5.0), 3.8, 1.1, 6, 20.0), 1.0); return SPELL + 0.7
+func _a_valentina_roses() -> float:      # somebody throws one, and then everybody does. They lie about, and then they open
+	_named("valentina_roses"); var T := 4.9; var t0 := bt; spots.clear()
+	_beat(0.5, 3.4, func(i):
+		var q := _place(1 if i % 3 else 0, 4.0, 11.0); if i % 3 == 0: q = _gnd(q + _way() * 3.4)
+		_act("rose", [q, 0.9]); _tele(q, 2.4, 0.95, 16.0); spots.append(_hip(q)); sched(0.95, func(): _linger([_hip(q)], maxf(T - (bt - t0), 0.1), {"size": 1.1, "c": 0, "c2": 6})), 0.3)
+	sched(T, func():
+		_act("beat"); for k in spots.size(): _v({"wait": 0.06 * (k % 5), "f": "ring", "at": spots[k], "u": _dir(k * 0.8), "n": maxi(_many(6), 4), "star": 5.0, "amp": 0.25, "s": 6.5 * _pace(), "r0": 0.5, "life": 4.0, "c": 0, "c2": 6})
+		spots.clear())
+	_beat(1.1, T, func(i): _volley(5 + i % 2, 0.9, 10.0), 1.0); _then(T - 0.6, func(): _ring(_gnd(position), 46.0, 17.0, 14.0)); return T + 2.0
+var spots: Array = []          # host: what has been thrown onto the stage
+func _a_valentina_curtain() -> float:    # it closes from both sides and leaves you an aisle. There is always somebody running down the aisle
+	_named("valentina_curtain"); var gap := 3.3
+	for w in 2: _then(0.1 + gap * w, func():
+		var c: Vector3 = target.global_position; var u := _way(); var s := u.cross(Vector3.UP); var v := 9.5; var t := 1.15; var wide := 4.6
+		for k in [1.0, -1.0]: for r in 2: _v({"f": "wall", "at": _hip(c + s * k * (wide + r * 2.2 + v * t * 0.5)), "u": -s * k, "n": 17, "step": 2.3 - 0.5 * heat, "h": 2, "up": 1.5, "s": v, "a": -v / t, "r0": 0.0, "life": t, "c": 0, "c2": 6})
+		sched(t - 0.03, func(): for k in [1.0, -1.0]: for r in 2: _v({"f": "wall", "at": _hip(c + s * k * (wide + r * 2.2)), "u": -s * k, "n": 17, "step": 2.3 - 0.5 * heat, "h": 2, "up": 1.5, "s": 0.02, "life": 2.1, "c": 0, "c2": 6}))
+		for k in 3: sched(0.75 + 0.62 * k, func(): var z := _gnd(c); _v({"f": "wall", "at": z - u * 15.0 * (1.0 if k % 2 == 0 else -1.0) + Vector3.UP * 0.5, "u": u * (1.0 if k % 2 == 0 else -1.0), "n": 9, "step": 1.15, "h": 1, "s": 12.0 * _pace(), "life": 2.6, "size": 0.7, "c": 2, "c2": 6}))
+		sched(1.9, func(): _tele(_gnd(target.global_position), 3.2, 1.0, 20.0)))
+	_beat(1.3, gap * 2.0, func(i): _wheel(12, 7.5, i * 0.4), 1.4); return gap * 2.0 + 0.6
+func _a_valentina_autograph() -> float:  # a large V, right across you, and then she underlines it
+	_named("valentina_autograph"); var gap := lerpf(2.35, 2.0, rush)
+	for w in 3: _then(0.1 + gap * w, func():
+		var c: Vector3 = target.global_position; var u := _flat(position); var s := u.cross(Vector3.UP) * _side(); var l := [c - s * 13.0 + u * 11.0, c - u * 6.0, c + s * 13.0 + u * 11.0, c + s * 15.0 - u * 9.0, c - s * 15.0 - u * 9.0]; if w == 1: l = l.map(func(q): return c - (q - c))
+		_act("sign", [l]); for i in 4: var a: Vector3 = l[i]; var b: Vector3 = l[i + 1]; sched(0.24 * i, func(): _stroke(a, b, 2.1, 1.05, 20.0)); sched(1.05 + 0.24 * i, func(): var o := (b - a).cross(Vector3.UP).normalized(); _let_go(range(_many(5)).map(func(k): return _hip(a.lerp(b, (k + 0.5) / _many(5)))), func(_x, k): return o * (1.0 if k % 2 else -1.0), 6.5 * _pace(), {"life": 3.6}))
+		sched(1.0, func(): _tele(_place(0, 0.0, 0.0), 3.4, 1.0, 18.0)))
+	_beat(1.2, gap * 3.0, func(i): _volley(5 + i % 2, 0.8, 10.0), 0.9); return gap * 3.0 + 1.0
 func looked(from: int, yes: bool) -> void: if Net.is_host: glance[from] = yes
 func _last() -> float:                   # everything the audience knows by heart
 	_named("valentina_last"); var s := _spotlight(7.4); for k in 4: _then(1.9 + 1.35 * k, func(): _act("beat"); _ring(_gnd(position), 46.0, 18.0, 14.0))
@@ -124,6 +169,10 @@ func on_act(k: String, a: Array) -> void:
 		"hint": if close_by(): Game.toast(Loc.t("Look at her when she says so"), me().c)
 		"shine": _unlit(); shine = [a[0], 0.0, a[1]]; shine_node = Combat.I._tele_node(a[0][0], LIGHT_R, Color("ffd23f")); Game.ui.talk.lamp = [a[0][0], LIGHT_R]; Sfx.at("heavy", a[0][0], 0.0, 1.4)
 		"foretell": _twin(a[0], a[1], a[2], a[3]); Sfx.at("ping", a[2], -8.0, 1.3)
+		"step": Fx.word(a[0] + Vector3.UP * 1.4, str(a[1]), GOLD, true, 1.0); Sfx.at("ping", a[0], -4.0, 0.8 + 0.12 * a[1]); doll.arm.l = 1.0
+		"lamp": Fx.beam(a[0] + Vector3.UP * 9.0, a[0], PINK, 0.5, 0.8)
+		"rose": var o: Vector3 = a[0] - Vector3.UP * 0.0; var from := o + _way() * 14.0 + Vector3.UP * 6.0; var d := o - from; Fx.p(from, Vector3(d.x, 0, d.z) / a[1] + Vector3.UP * (d.y / a[1] + 10.0 * a[1]), Color("ff2f5a"), a[1], 0.5, 0.5, 20.0, 0.0, 0.0, 0.0, 1.0, 5.0)
+		"sign": Sfx.at("lady_page", a[0][1], 0.0, 1.3); doll.arm.r = 1.0
 		"beat": cheer = 1.0; doll.arm.l = 1.0; Fx.shell(position + Vector3.UP * 0.6, 7.0, PINK, 0.4, true); Sfx.at("thud", position, 2.0, 1.3)
 		"encore": cheer = 1.0; _confetti(position, 30); Fx.word(center() + Vector3.UP * 3.4, Loc.t("Encore!"), GOLD, true, 1.6); Sfx.at("chime", position, 4.0, 0.9); Sfx.at("birds", position, 4.0, 1.4)
 		"duet": var o: Vector3 = position - a[1]; o.y = 0.0; _twin(a[0], a[1], a[1] + o.normalized() * 0.1, a[2]); Fx.shell(a[1] + Vector3.UP, 5.0, Color("5cf2ff"), 0.6, true)
@@ -173,9 +222,9 @@ func _off_air() -> void:
 	## And once it is dark: no ring, no screens, no soles. Somebody in a hoodie.
 	plain = true; var r := Guise.of(who, "home"); r.visible = doll.visible; r.rotation = doll.rotation; rig.add_child(r); doll.queue_free(); doll = r; Fx.sparks(center(), PINK, 18, 7.0); Sfx.at("fizzle", position, 0.0, 1.5)
 func _shell(_dt: float) -> void:
-	## The eye shuts for good. What it was made of takes a seat.
-	var c := Vector3(arena.x, World.I.height(arena.x, arena.z, arena.y), arena.z); root.top_level = true; root.global_transform = Transform3D(Basis.IDENTITY, c); var k := smoothstep(0.6, 1.4, out_t)
-	nodes.body.visible = k < 1.0; nodes.body.position = was_at - c + Vector3.UP * 9.0; nodes.body.scale = Vector3(1.0 + k, 1.0 - 0.98 * k, 1.0 + k) * lerpf(1.0, 0.4, k); nodes.body.rotation = Vector3(0, yaw, 0)
+	## What the eye was made of takes a seat.
+	var c := Vector3(arena.x, World.I.height(arena.x, arena.z, arena.y), arena.z); root.top_level = true; root.global_transform = Transform3D(Basis.IDENTITY, c); if was_at == Vector3.ZERO: was_at = c
+	nodes.body.visible = false
 	for i in 10:
 		var n: Node3D = nodes["scr%d" % i]; var a := i * TAU / 10.0 + bt * 0.03; var up := 9.0 + 2.0 * (i % 2) + sin(bt * 1.3 + i) * 0.4 + absf(sin(bt * 9.0 + i * 0.7)) * cheer * 1.6; var seat := _dir(a) * SEATS + Vector3.UP * up; var u := smoothstep(0.8 + i * 0.07, 2.0 + i * 0.07, out_t)
 		n.position = (was_at - c + _dir(a) * 6.0 + Vector3.UP * 9.0).lerp(seat, u) + Vector3.UP * sin(u * PI) * 7.0; n.rotation = Vector3(0, a, sin(bt * 4.5 + i) * 0.12 * cheer); n.scale = Vector3(1, 1, 1) * lerpf(1.0, 4.2, u) * (1.0 + 0.1 * cheer)

@@ -34,9 +34,9 @@ func _armed(w: String) -> Rig:
 	## With what they fight with in their hands, as their boss makes them.
 	var id := w.get_slice(":", 0)
 	for t in Story.CAST:
-		var b = Boss.make(t); if not b is Persona or t == "sisters" or (t == "goldie_early") != (w == "goldie:early") or Story.WHO.get(b.who, {}).get("guise", "").get_slice(":", 0) != id: b.free(); continue
+		var b = Boss.make(t); if not b is Persona or not b.human() or t == "sisters" or (t == "goldie_early") != (w == "goldie:early") or Story.WHO.get(b.who, {}).get("guise", "").get_slice(":", 0) != id: b.free(); continue
 		var was: Dictionary = Story.WHO[b.who]; Story.WHO[b.who] = was.merged({"guise": w}, true); if id == "lucia" and ":" in w: b.n = int(w.get_slice(":", 1)); b.relaxed = b.n == 5
-		b.split = 1.0; add_child(b); b.exhibit(t); Story.WHO[b.who] = was; var r: Rig = b.doll; r.get_parent().remove_child(r); r.scale = Vector3.ONE; r.visible = true; b.queue_free(); return r
+		add_child(b); b.exhibit(t); Story.WHO[b.who] = was; var r: Rig = b.doll; r.get_parent().remove_child(r); r.scale = Vector3.ONE; r.visible = true; b.queue_free(); return r
 	return null
 
 func _sheet(w: String) -> void:

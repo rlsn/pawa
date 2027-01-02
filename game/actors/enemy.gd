@@ -144,7 +144,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
 
-func crowd(n: float) -> float: return n if boss else Loot.crowd(n)      # every player more brings a boss as much again as one alone
+const MORE := 0.6              # of its health, for every player after the first. What it pays goes by Loot.crowd
+func crowd(n: float) -> float: return n if boss else 1.0 + MORE * (n - 1)      # every player more brings a boss as much again as one alone
 
 func rescale(n: int, a := 0.0) -> void:
 	## Players joined or left the fight: same share of health left, different total.

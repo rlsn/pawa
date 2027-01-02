@@ -154,9 +154,9 @@ func _at_hand(s: AudioStreamWAV) -> bool:
 		var f := FileAccess.open("/tmp/tune", FileAccess.WRITE); f.store_buffer(s.data); f.close(); _tunes.make(id, "/tmp/tune", s.loop_begin, s.loop_end)      # bytes only get to the page as a file, and that one is in memory
 	return false
 
-func _let_go(near: String) -> void:
+func _let_go(near: Array) -> void:
 	## Decoded, a minute of music is up to 15 MB. So whatever nobody plays or is about to play goes again.
-	var used := (mus + hers + foe).map(func(p): return p.stream) + airs.values().map(func(a): return a[0].stream) + (files(near).filter(func(n): return _where(n) != "").map(_piece) if near != "" else [])
+	var used: Array = (mus + hers + foe).map(func(p): return p.stream) + airs.values().map(func(a): return a[0].stream) + near.reduce(func(l, b): return l + files(b), []).filter(func(n): return _where(n) != "").map(_piece)
 	for id in _sent.keys(): if not _sent[id] in used: _sent.erase(id); if _tunes: _tunes.drop(id)
 
 func _where(n: String) -> String:
@@ -164,7 +164,7 @@ func _where(n: String) -> String:
 	return ""
 
 # ---- the pieces of the bosses. On the web each is fetched when you come near the one who wrote it: a few megabytes that most visitors never need
-static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + Boss.tune(b), "fight_boss_" + Boss.tune(b)]
+static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + b, "fight_boss_" + b]      # everybody has one of their own, guests too. Only their calls are borrowed, and in the same key
 func have(b: String) -> bool:
 	if files(b).all(func(n): return _where(n) != ""): return not OS.has_feature("web") or files(b).map(func(n): return _at_hand(_piece(n))).all(func(x): return x)
 	if OS.has_feature("web"): for n in files(b): if _where(n) == "": _ask_for(n)
@@ -183,8 +183,12 @@ func _url(f: String) -> String: return str(JavaScriptBridge.eval("new URL('%s?v=
 
 func _ahead(dt: float) -> void:
 	near_t -= dt; if near_t > 0.0 or not OS.has_feature("web") or not Game.playing or World.I == null: return
-	near_t = 2.0; var c := World.I.cam_pos; var here := Geo.where(c); var near := ""
-	for a in Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]: if Geo.where(Vector3(a.p.x, c.y, a.p.y)) == here and Vector2(c.x, c.z).distance_to(a.p) < 260.0: near = a.boss; have(near); break
+	near_t = 2.0; var c := World.I.cam_pos; var here := Geo.where(c); var near := []
+	for a in Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]: if Geo.where(Vector3(a.p.x, c.y, a.p.y)) == here and Vector2(c.x, c.z).distance_to(a.p) < 260.0 and (Floors.endless() or not Game.bosses_down.has(a.boss)): near.append(a.boss); break
+	var who: Dictionary = Story.page.get("near", {}); var best := 160.0; var duel := ""      # and whoever you might be about to challenge
+	for w in who: var d := Vector3(who[w][0], who[w][1], who[w][2]).distance_to(c); if str(who[w][3]) != "" and d < best: best = d; duel = str(who[w][3])
+	if duel != "": near.append(duel)
+	for b in near: have(b)
 	_let_go(near)
 
 func _foe(b: Boss, v: float, dt: float) -> bool:

@@ -20,6 +20,38 @@
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
 
+**Nobody has to fight the people of this world**
+- THE HOMEOWNERS, HERMIT CRUISE, INNER PEACE, BURN RATE, THE ALGORITHM and the boss of The Deep End are beaten once both of their health bars are empty. Nobody steps out for a third one.
+- Margot, Mira, Noor, Goldie, Valentina and Mimi now wait in the arena after that. Talk to them, and challenge them if you like. They pay in coins and loot, not in perks.
+- Mira and Noor look for each other once you have beaten both of them, and Margot's driveway gets a visitor once you have beaten her.
+
+**They are as strong as the bosses**
+- Everybody you can challenge, wherever they live or travel, is now at the level you have come to: one above the highest boss you have beaten. That is level 5 until the boss of level 5 is down.
+- Everybody you can challenge now has two phases with a health bar each and at least six attacks in every phase. There are 46 new attacks for those who did not have enough.
+- They have all the health of a world boss of their level, hit as hard and attack as often. Until now it was between 14% and 70% of the health, depending on who it was.
+- They also bring three powers made of modules, as world bosses do. You see the one they are casting under their health bar.
+
+**Music for everybody you can challenge**
+- Each of them has a piece of their own, fast and with a tune to it: 17 new ones. A second layer joins in with their second health bar.
+- Mira's tune leaves room in every bar and Noor's fills exactly that. When you fight both, you hear both. Mimi plays tunes of other people, and one that is her own.
+
+**Easy regions do not stay easy**
+- No region falls more than three levels behind you. Once you have beaten level 4 and are on level 5, the monsters of the level 1 region are at level 2, and so on with every boss. They hit harder, last longer and pay more, as those of that level do.
+- The map, the metro and the sign you see when you enter a region show the new level. Bosses, shops and prices stay at the level of their region.
+
+**Monsters fall faster, and count your friends more**
+- Everybody who is not a boss has half the health, at every level. What they pay stays the same.
+- Every player more in a room adds 60% to their health instead of 40%.
+
+**Melee**
+- Swings no longer push monsters away from you. The Baseball Bat and the last blow of the Firm Handshake still do, and so does every module that says so.
+- Vampire Hours heals up to 20% of your max HP a second with melee hits. With everything else it stays at 10%.
+
+## 0.23.2
+
+**Playtest dashboard**
+- Team members can open a shared link to review anonymous co-op runs without signing in. Administrators can replace or turn off the link. Shared notes and account management still require a team login.
+
 ## 0.23.1
 
 **Co-op playtests**

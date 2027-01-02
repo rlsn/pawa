@@ -5,6 +5,7 @@ const {createAccounts}=require('../playtest-lab/accounts.cjs')
 const {createAnalytics}=require('../playtest-lab/analytics.cjs')
 const types={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'}
 const root='/lab/'
+const viewerReads=new Set(['api/runs','api/ai','api/summary','api/reports','api/daily'])
 function launch({home,folder,origin,backupFolder,setupHash,adminName},assets){
  const accounts=createAccounts({home,origin,setupHash,adminName})
  const analytics=createAnalytics({home,folder,readTeam:accounts.readTeam,backupFolder})
@@ -43,16 +44,16 @@ function launch({home,folder,origin,backupFolder,setupHash,adminName},assets){
      if(req.headers.origin&&req.headers.origin!==origin ||
        req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))return respond(403,{error:'请在团队后台内访问'})
      if(await accounts.handle(req,res,url.pathname))return
-     const user=accounts.requireUser(req,res)
+     const user=accounts.requireUser(req,res,req.method==='GET'&&viewerReads.has(file))
      if(!user)return
      const params=Object.fromEntries(url.searchParams)
      if(req.method!=='GET')return respond(405,{error:'仅提供读取操作'})
      switch(file){
        case 'api/runs':return respond(200,await analytics.runs(params))
        case 'api/ai':
-       case 'api/summary':return respond(200,await analytics.summary(params))
+       case 'api/summary':return respond(200,await analytics.summary(params,user.role!=='viewer'))
        case 'api/reports':return respond(200,await analytics.listReports())
-       case 'api/daily':return respond(200,await analytics.daily(params))
+       case 'api/daily':return respond(200,await analytics.daily(params,user.role!=='viewer'))
        case 'api/status':{
          const info=await fs.promises.readFile(path.join(home,'scheduled.json'),'utf8').then(JSON.parse).catch(()=>null)
          return respond(200,{service:'playtest',schedule:'00:10 Asia/Shanghai',lastBackup:info?.snapshot||null,day:info?.day||null})

@@ -1053,7 +1053,7 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	var fist: bool = d.kind in FIST
 	if d.b + int(m.get("bounce", 0)) > 0 and not here and not fist: t["bounce"] = true
 	if not here and not ray and not fist and (d.home > 0.0 or m.get("home", 0.0) > 0.0 or fl & Mods.F_AUTOAIM): t["home"] = true
-	if m.get("kb", 0.0) > 0.0 or d.k >= 8.0: t["push"] = true
+	if m.get("kb", 0.0) > 0.0 or d.k >= 8.0 and (not d.get("melee", false) or d.get("flings", false)): t["push"] = true
 	if m.get("steal", 0.0) > 0.0: t["steal"] = true
 	if d.kind in ["blink", "tele", "lift", "lunge"]: t["move"] = true
 	if d.kind == "flare": t["light"] = true

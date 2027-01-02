@@ -1,0 +1,15 @@
+// MIRA: "Reply All". The party has gone on for years because nobody has told her that it is over. D minor, for disco strings, a big synthesiser and brass. Every bar of her tune is busy for half of its
+// length and then waits for somebody to say something. Nobody does. NOOR has the other halves (noor.js), and only in sisters.js you hear both
+'use strict';
+const { duel, TUNE } = require('../duel.js');
+const M = TUNE.mira;
+duel('mira', { bpm: 176, key: 'Dm', floor: { bass: ['slap', { p: 'synbass', up: -4 }], fig: 'r.o.r.o.r.o.r.ou', lo: 33, pad: 'strings', plo: 57, pv: 0.45 } }, {
+  drum: 'house', lead: [{ p: 'super', oct: 1, up: 9 }, { p: 'sync', oct: 1, up: 2 }], also: [{ p: 'disco', oct: 1, up: 4 }], sing: [{ p: 'trumpet', up: 2 }, { p: 'disco', up: 6 }], big: [{ p: 'trumpet', oct: 1, up: 2 }, { p: 'super', oct: 1, up: 9 }, 'trombone'], top: [{ p: 'sopr', up: -2 }], cry: ['lead'],
+  bed(s, k) { s.stab({ p: 'piano', up: 2 }, '..x..x....x..x..', { lo: 60, n: 4, v: 0.5, len: 0.2 }); s.arp('blip', k ? '0123432101234321' : '0.1.2.3.0.1.2.3.', { lo: 62, v: 0.35 }); if (k) s.stab('brass', 'x.....x.........', { lo: 57, n: 3, v: 0.6, len: 0.2 }); },
+  mad(a, k) { a.low('acid', k ? 'r.rorr5.r.rorr7.' : 'r.r.o.r.r.r.o.5.', { lo: 45, v: 0.75 }); a.stab('gtr', k ? 'X.xxX.xxX.xxX.xx' : '..X...X...X...X.', { lo: 38, n: 1, v: 0.8 }); a.drums({ palm: '....X.......X.X.', T: k ? 'X...X...X...X...' : 'X.......X.......' }); },
+  intro: { n: 'you came!', ch: 'Dm Dm Bb C Dm Gm A7 A7', play(s) { s.mel([{ p: 'super', oct: 1, up: 9 }], "dd/^c/df a2z2|dd/^c/df a2z2|dd/c/Bd f4|ee/d/ce g4|dd/^c/df a2f2|gg/f/dg b2g2|e^ceg a2g2|a.a.a.a. a2z2", { v: 0.95 }); s.drums({ k: 'x...x...x...x...' }, { to: 7 }); s.drums({ p: '....x.......x...', h: '..x...x...x...x.' }, { from: 2, to: 7 }); s.stab({ p: 'piano', up: 2 }, 'x..x..x...x.x...', { lo: 60, n: 4, v: 0.7, from: 4 }); s.drums({ p: 'x.x.x.x.xxxxXXXX' }, { from: 7 }); s.rise(8, 8, 0.28); } },
+  a: { n: 'everybody is on the list', then: 'everybody again', ch: 'Bb C Am Dm Gm C F A7 Bb C Am Dm Gm A7 Dm Dm', t: M },
+  b: { n: 'nobody has left', then: 'nobody can', ch: 'Gm A7 Dm Bb Gm A7 Dm D7 Gm C F Bb Gm A7 Dm Dm', t: "g2b2 d'2b2|a2^c'2 e'4|f'2e'2 d'2a2|b2d'2 f'4|d'3b g2b2|a3^c' e'2c'2|d'6 f'2|^f'4 d'2a2|g2b2 d'2g'2|e'2c'2 g2c'2|a2c'2 f'4|d'3f' d'2b2|g2b2 d'2g'2|e'2^c'2 a2e'2|f'4 e'4|d'2d'.d'. d'2z2" },
+  // the power went out once. She heard the sea
+  rest: { n: 'the power went out once', ch: 'Bb C Am Dm Gm C A7 A7', play(s, a) { s.mel({ p: 'piano', up: 5 }, "d'd'/c'/bd' f'4|e'e'/d'/c'e' g'4|e'c'ac' e'4|d'a/f/ad' a4|z8|z8|^c'e'c'a e2c'2|e'6 z2", { v: 0.8 }); s.arp('grand', '0.2.4.2.0.2.4.2.', { lo: 46, v: 0.45 }); s.drums({ wave: 'x...............................................................' }); s.drums({ k: 'x...x...x...x...', h: '..x...x...x...x.' }, { from: 4 }); a.pad('tremolo', { lo: 57, v: 0.8 }); a.mel('lead', "z8|z8|z8|z8|b4 d'4|c'4 e'4|e'8|^c'8", { oct: -1, v: 0.8 }); a.drums({ T: 'X.......X.......' }); } },
+  climb: { n: 'louder', ch: 'Bb Bb C C Dm Dm A7 A7', t: "B2d2 B2d2|f4 d4|c2e2 c2e2|g4 e4|d2f2 d2f2|a4 f4|^c2e2 c2e2|a.a.a.a. e.^c.A.z", build: { drum: 'p' } } });
