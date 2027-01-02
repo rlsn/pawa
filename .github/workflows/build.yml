@@ -113,8 +113,10 @@ jobs:
           node tools/test_mouse.js
           python3 tools/i18n_check.py
           node server/test.js
+          node --test server/playtest-test.js playtest-lab/*-test.cjs
+          node playtest-lab/test.mjs
       - name: Game tests
         run: |
           sh gd.sh --headless -s tools/test_world.gd -- 1 8 > maps.txt 2>&1 & maps=$!      # beside the others, there are four cores
-          bad=0; node tools/play.js --script --jobs=3 test_cast test_floors test_numbers test_loot test_world test_forge test_room_mode || bad=1
+          bad=0; node tools/play.js --script --jobs=3 test_cast test_floors test_numbers test_loot test_world test_forge || bad=1
           wait $maps || bad=1; cat maps.txt; exit $bad

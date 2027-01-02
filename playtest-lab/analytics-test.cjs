@@ -26,11 +26,11 @@ async function fixture(t){
   const docs={markers:[{rid:started,pid:0,text:'local-note'}],
     surveys:{first:{rid:started,pid:0,status:'已成型',comment:'private-comment'}},
     changes:[{date:'2027-01-01',version:'dev',parameter:'fireball'}]}
-  const team={live:{version:1,source:'live',docs},test:{version:0,source:'test',docs:{}},sim:{version:0,source:'sim',docs:{}}}
+  const team={live:{version:1,source:'live',docs},sim:{version:0,source:'sim',docs:{}}}
   const options={folder,home,now,readTeam:()=>team,backupFolder}
   const cards=require('./registry.cjs').catalog.cards
   async function seed(id,overrides={}){
-    const h={format:3,version:'dev',test:false,id,start:id,asc:2,...overrides}
+    const h={format:3,version:'dev',id,start:id,asc:2,...overrides}
     const base={seat:1,host:true,join:0,lost:0,size:cards.length}
     const start={...base,received:0,age:0,seq:1,end:false,events:[
       [1,0,100,90,100,5,0,0,0,0,0,0,0,0],
@@ -49,7 +49,7 @@ async function fixture(t){
   return {folder,home,base,seed,team,options,backupFolder,svc:createAnalytics(options)}
 }
 
-test('All history, source isolation, numbered pages, Beijing date boundaries, filters and validation',async t=>{
+test('All history without the old test rooms, numbered pages, Beijing date boundaries, filters and validation',async t=>{
   const {svc,seed,folder}=await fixture(t)
   for(let i=0;i<37;i++)await seed(started+i)
   await seed(started+37,{test:true})
@@ -65,12 +65,11 @@ test('All history, source isolation, numbered pages, Beijing date boundaries, fi
   assert.equal(b.runs.length,6)
   assert.equal(new Set([...a.runs,...b.runs].map(r=>r.id)).size,38)
   assert.equal((await svc.runs({id:started+37})).total,0)
-  assert.equal((await svc.runs({source:'test',id:started+37})).runs[0].id,started+37)
   assert.equal((await svc.runs({date:'2027-01-01',limit:10})).pages,4)
   assert.equal((await svc.runs({to:'2026-12-31'})).total,1)
   assert.equal((await svc.runs({version:'0.1.1'})).total,1)
   assert.equal((await svc.runs({q:String(started+12)})).runs[0].id,started+12)
-  for(const p of [{date:'2027-02-29'},{page:-1},{id:'../'},{source:'sim'},{limit:33},{version:'*'},{question:'a'.repeat(501)}])
+  for(const p of [{date:'2027-02-29'},{page:-1},{id:'../'},{source:'sim'},{source:'test'},{limit:33},{version:'*'},{question:'a'.repeat(501)}])
     await assert.rejects(svc.runs(p),{status:400})
 })
 
@@ -107,7 +106,7 @@ test('AI summary reports all matches, keeps polls separate, excludes free text a
   assert.equal(empty.collaboration.surveys,0)
 })
 
-test('Midnight job generates both reports and a checked backup once, including restart catch-up',async t=>{
+test('Midnight job generates the report and a checked backup once, including restart catch-up',async t=>{
   const {svc,options,seed,backupFolder}=await fixture(t)
   await seed(started)
   const stop=svc.schedule()
@@ -117,12 +116,11 @@ test('Midnight job generates both reports and a checked backup once, including r
   await stopAgain.ready;stopAgain()
   const snapshots=await fs.readdir(path.join(backupFolder,'snapshots'))
   assert.equal(snapshots.length,1)
-  assert.equal((await svc.listReports()).reports.length,2)
+  assert.equal((await svc.listReports()).reports.length,1)
   const d=await svc.daily({})
   assert.equal(d.date,'2027-01-01')
   assert.equal(d.summary.totals.runs,1)
   assert.match(d.markdown,/首领/)
-  assert.equal((await svc.daily({source:'test'})).summary.totals.runs,0)
   await assert.rejects(svc.daily({date:'../no'}),{status:400})
 })
 
@@ -134,14 +132,14 @@ test('Backups keep completed line prefixes, verify before restore, never export 
   await fs.writeFile(path.join(home,'bootstrap.txt'),'private')
   await fs.writeFile(path.join(home,'history-live.ndjson'),'{"version":1}\n{"version":2}\n')
   const a=await svc.backup()
-  assert.equal(a.files,5)
+  assert.equal(a.files,4)
   const restored=path.join(base,'restored')
   assert.deepEqual(await verifyBackup(backupFolder,a.id),a)
   await verifyBackup(backupFolder,a.id,restored)
   assert.equal(await fs.readFile(path.join(restored,'records',started+'.ndjson'),'utf8'),content)
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(restored,'team-live.json'),'utf8')),team.live)
   assert.equal(await fs.readFile(path.join(restored,'history-live.ndjson'),'utf8'),'{"version":1}\n')
-  assert.deepEqual((await fs.readdir(restored)).sort(),['history-live.ndjson','records','team-live.json','team-sim.json','team-test.json'])
+  assert.deepEqual((await fs.readdir(restored)).sort(),['history-live.ndjson','records','team-live.json','team-sim.json'])
   await assert.rejects(verifyBackup(backupFolder,a.id,restored),{code:'EEXIST'})
   const objects=path.join(backupFolder,'objects')
   const names=await fs.readdir(objects)

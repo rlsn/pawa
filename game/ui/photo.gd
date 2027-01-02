@@ -27,7 +27,7 @@ func _ready() -> void: set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_f
 # ------------------------------------------------------------------ taking it
 func due(b: Boss) -> void:
 	## A boss has fallen. Everybody makes the same picture for themselves, so all that is random comes from the boss.
-	if Game.free_build(): return
+	if Game.practice: return
 	var d := {"type": b.type, "seed": hash([b.type, b.eid]), "at": b.global_position, "ids": b.credit.keys(), "boss": b.title(), "sub": _where(b)}
 	Game.later(WAIT, func(): _take(d))
 

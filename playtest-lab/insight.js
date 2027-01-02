@@ -102,10 +102,10 @@ const css=`<style>
 
 const tagTone={'爽点':'orange','挫败':'red','配合':'blue','发现':'purple','疑似数值问题':'gold','成型':'green'}
 const markTypes=c=>Object.keys(tagTone).filter(k=>k!=='成型'||c.isLive)
-const sources=c=>['即时','局后',c.shared?'团队':'本机','推断']
-const sourceTitle={反馈:'反馈 · 含本机',原始:'原始 · 即时和局后',全部:'全部 · 含推断',即时:'即时反馈',局后:'局后回忆',本机:'本机补写',团队:'团队补写',推断:'系统推断'}
-const sourceLabel=c=>(sourceTitle[c.noteFilter]||sourceTitle.反馈).replace('本机',c.shared?'团队':'本机')
-const sourceBadge=(c,n)=>c.badge(c.esc(n.source+(n.author?' · '+n.author:'')),n.source==='推断'?'red':['团队','本机'].includes(n.source)?'blue':'')
+const sources=c=>['即时','局后','本机','推断']
+const sourceTitle={反馈:'反馈 · 含本机',原始:'原始 · 即时和局后',全部:'全部 · 含推断',即时:'即时反馈',局后:'局后回忆',本机:'本机补写',推断:'系统推断'}
+const sourceLabel=c=>sourceTitle[c.noteFilter]||sourceTitle.反馈
+const sourceBadge=(c,n)=>c.badge(c.esc(n.source+(n.author?' · '+n.author:'')),n.source==='推断'?'red':n.source==='本机'?'blue':'')
 const emotionBadge=(c,n)=>c.badge(c.esc(n.type),Object.hasOwn(tagTone,n.type)?tagTone[n.type]:'')
 const tm=t=>t==null?'—':t+'′'
 const pins=(c,r,p,t)=>c.pinBtn(r.id,p.id,t)
@@ -192,7 +192,7 @@ function noteDetail(c,{r,p,note:n,near}){
     ${near.length>4?'<span class="ins-meta">另有 '+(near.length-4)+' 项</span>':''}</div>
     <div class="between"><div class="row">${c.btn('同队对照',()=>c.go('players',{pid:p.id,rid:r.id,t:n.t}),'small')}
     ${c.btn('补写标记',()=>c.mark(r.id,p.id,n.t),'small')}
-    ${n.source===(c.shared?'团队':'本机')&&n.key!=null?c.btn(c.icon('trash')+' 删除',()=>c.removeMark(n.key),'small'):''}
+    ${n.source==='本机'&&n.key!=null?c.btn(c.icon('trash')+' 删除',()=>c.removeMark(n.key),'small'):''}
     </div>${c.btn('起草复测 '+c.icon('arrow'),draft,'small')}</div>
   </div>`
 }
@@ -245,7 +245,7 @@ function debriefForm(c,rows,map){
     }
     catch(err){error.textContent=c.shared?err.message:'浏览器存储不可用，请先复制本次回答。';return}
     c.set({survey:false,removeSurvey:false})
-    c.toast?.(c.shared?'局后问卷已同步至团队':'局后问卷已保存在此浏览器')
+    c.toast?.(c.shared?'局后问卷已保存在本机':'局后问卷已保存在此浏览器')
   }
   const remove=async()=>{
     const data=surveyMap(c)
@@ -255,7 +255,7 @@ function debriefForm(c,rows,map){
     c.set({survey:false,removeSurvey:false})
   }
   return c.card('局后问卷 · '+idText(r)+' · '+c.esc(p.name),`<form class="ins-layout" ${c.on(save,'submit')}>
-    <div class="ins-meta">独立询问玩家，再核对事件。选填，避免记录身份信息。问卷${c.shared?'同步至团队当前数据源':'只保存在本机当前数据源'}，同一场同一席位的再次保存会更新原回答。</div>
+    <div class="ins-meta">独立询问玩家，再核对事件。选填，避免记录身份信息。问卷只保存在本机当前数据源，同一场同一席位的再次保存会更新原回答。</div>
     <div class="ins-ctrl">${['status','formed','selfBuild'].map(field).join('')}</div>
     <div class="ins-ctrl">${['intent','switchReason','block'].map(field).join('')}</div>
     <div class="ins-ctrl">${['joy','team','teammate'].map(field).join('')}</div>
@@ -283,7 +283,7 @@ function debrief(c,rows){
   const source=c.card('成型反馈 · '+rows.length+' 人局',`<div class="ins-layout">
     ${c.bars(raw.map(([k,n],i)=>[k,n,['var(--green)','var(--red)','var(--blue)','var(--muted)'][i],n+' 人局']))}
     <div class="ins-meta">按原始登记单列。没回答成型的玩家不计为失败。补充标记、推断与局后问卷不覆盖原始记录。</div></div>`)
-  const info=c.card(c.shared?'局后追问 · 团队共享':'局后追问 · 本机独立保存',`<div class="ins-layout">
+  const info=c.card('局后追问 · 本机独立保存',`<div class="ins-layout">
     <div class="between"><span>已保存 ${local.length} / ${rows.length} 份</span><span>回答成型 ${passed.length} / ${answerCount.length} 份</span></div>
     <div class="ins-meta">按当前场次和玩家统计，不受标记来源、类型或时段影响。每人每局可补一份，了解想玩什么、为什么换装和是否察觉配合。</div>
     <div class="row">${rows.length?c.btn('填写 '+idText(rows[0].r)+' '+c.esc(rows[0].p.name),()=>open(rows[0]),'small primary'):''}
@@ -708,7 +708,7 @@ function experimentEditor(c,scope,summaryText){
       <div>${[['假设','hypothesis'],['改动','change'],['观察','check'],['结论','result']].filter(([,k])=>n[k]).map(([t,k])=>`<div class="ins-prose"><b>${t}　</b>${c.esc(n[k])}</div>`).join('')}</div>
     </div>`).join('')
   return c.card('实验记录 · '+notes.length,`<div class="ins-layout">
-    <span class="ins-meta">${c.shared?'团队共享 · '+act('关联数值改动',()=>c.go('changes')):'仅保存在本浏览器当前数据源'}，记录不会改变游戏配置。</span>
+    <span class="ins-meta">${c.shared?'保存在本机 · '+act('关联数值改动',()=>c.go('changes')):'仅保存在本浏览器当前数据源'}，记录不会改变游戏配置。</span>
     ${archived.length?`<details><summary>旧版实验档案 · ${archived.length} 条</summary>${archived.map(n=>`<div class="inset ins-prose">${experimentFields.map(k=>c.esc(n[k])).join(' · ')}</div>`).join('')}</details>`:''}
     ${c.s.removeError?'<div class="negative" role="alert">无法更新本地存储。</div>':''}
     ${open?form:recordsHTML||'<div class="inset muted">尚未填写实验记录。用当前对照数据起草，或从空白记录开始。</div>'}
@@ -795,7 +795,7 @@ function pairDiagnostics(c,pairs,pid,hand,focus){
   return {html,csv:[[],['同一种子同人同手',testLabels[focus][0],new Map(filter).get(view)],[...head,'同期候选 A','同期候选 B'],...chosenRows.map(x=>[...cells(x),x.offersA,x.offersB])]}
 }
 export function versions(c){
-  if(c.shared&&!c.runs.length)return css+experimentEditor(c,'团队复测','')
+  if(c.shared&&!c.runs.length)return css+experimentEditor(c,'复测','')
   if(c.isLive)return liveVersions(c)
   const keys=Object.keys(testLabels)
   const focus=keys.includes(c.s.testFocus)?c.s.testFocus:'quick'
@@ -1348,7 +1348,7 @@ export function assistant(c){
   const blocked=allLoot.find(x=>x.l.equip!=null&&x.l.issue==='缺蓝'&&!onTime(x.l)&&traceFacts(c,x).blocked)
   const loss=c.runs.flatMap(r=>r.bosses).find(b=>b.win===false&&b.name)
   const examples=[...(blocked?[idText(blocked.r)+blocked.p.name+'的'+blocked.l.name+'为什么没有立刻生效？']:[]),...(sample?[`第${sample.r.id}场${c.people[sample.e.from]}把${sample.e.mod}送给谁了？`]:[]),
-    ...(loss?[loss.name+'失败都是团灭吗？']:[]),c.shared?'团队补写了哪些标记？':'本机补写了哪些标记？']
+    ...(loss?[loss.name+'失败都是团灭吗？']:[]),'本机补写了哪些标记？']
   const ask=str=>{
     const text=str.trim().slice(0,250)
     if(!text)return

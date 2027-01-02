@@ -20,6 +20,12 @@
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
 
+**Test rooms are gone**
+- Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
+
+**Playtest records**
+- The web page where the team looked at playtest records is gone. Only admins can read them, on their own computer. The settings now say what is recorded in co-op.
+
 ## 0.24.0
 
 **Nobody has to fight the people of this world**

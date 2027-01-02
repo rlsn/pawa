@@ -1,14 +1,13 @@
 import * as sim from './data.js'
 const {colors}=sim
 let all=sim.all,people=sim.people,mods=sim.mods,originKey='sim',status={},loadId=0
-const modes={sim:'模拟数据',test:'联机测试房',live:'普通联机房'}
+const modes={sim:'模拟数据',live:'联机记录'}
+// Served by serve.cjs there is a workspace: records, notes and reports. The single file of pack.cjs has the simulated runs only.
 const local=location.protocol!=='file:'
-const hosted=local&&/^\/lab\/(?:index\.html)?$/.test(location.pathname)
 let workspace,range={},booted=false
-const collaborating=()=>!!workspace&&!workspace.viewer
 const workspacePages=new Set()
 function archive(next={},source=originKey,destination='archive',state={}){
- if(!workspace?.active||workspace.busy)return toast('正在保存团队记录，请稍后切换。')
+ if(!workspace||workspace.busy)return toast('正在保存，请稍后切换。')
  const args=new URLSearchParams({dataset:source})
  workspace.appendArchive(args,next)
  for(const [k,v] of Object.entries(state))args.set(k==='rid'?'run':k==='pid'?'player':k,String(v))
@@ -16,11 +15,11 @@ function archive(next={},source=originKey,destination='archive',state={}){
  loadState()
 }
 function marks(){
- if(!collaborating())return readList(markerKey)
- return (workspace.document?.docs.markers||[]).map(n=>({...n,source:'团队'}))
+ if(!workspace)return readList(markerKey)
+ return (workspace.document?.docs.markers||[]).map(n=>({...n,source:'本机'}))
 }
 async function updateMarks(list,form){
- if(!collaborating())return saveList(markerKey,list)
+ if(!workspace)return saveList(markerKey,list)
  const el=form.querySelector('[role=alert]')
  try{await workspace.shared().save({markers:list});return true}
  catch(err){el.textContent=err.message;return false}
@@ -36,18 +35,9 @@ async function dataset(key,force=false,next=range){
  if(!force&&originKey===key&&status.loaded&&JSON.stringify(next)===JSON.stringify(range)&&!status.error)return true
  let payload={},sharedData
  if(workspace){
-  const result=await workspace.fetchSource(key,next)
+  const result=await workspace.fetchSource(key,next,force)
   sharedData=result.sharedData
   payload=result.records
-  if(!workspace.active)return false
- }else if(key!=='sim'){
-  try{
-   if(!local)throw Error()
-   const res=await fetch('/api/runs?source='+key,{cache:'no-store'})
-   if(!res.ok)throw Error()
-   payload=await res.json()
-   if(!Array.isArray(payload.runs))throw Error()
-  }catch{payload={runs:[],error:true}}
  }
  if(id!==loadId)return false
  workspace?.activate(sharedData)
@@ -59,7 +49,7 @@ async function dataset(key,force=false,next=range){
  mods=key==='sim'?sim.mods:sim.registry
  ui.setRoster(people)
  markerKey='pawa.test.markers.3.'+key
- pinKey='pawa.test.pins.3.'+key+(workspace?'.'+(workspace.shared()?.username||''):'')
+ pinKey='pawa.test.pins.3.'+key
  return true
 }
 import * as ui from './ui.js'
@@ -127,12 +117,12 @@ function modal(title,content){
 dialog.onclick=e=>{if(e.target===dialog){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()}}
 function about(){
  modal('数据与口径',`<div class="stack">
- ${originKey!=='sim'?'<div class="inset"><b>'+modes[originKey]+'</b>　'+(workspace?'全部历史按页读取，当前分析只统计所选页。':'仅本机读取最近 32 场匿名记录。')+'席位按每场重新编号。普通房与全卡测试房各自独立。</div><p>客户端按约 5 秒批次发送。命中链是本机施法轨迹和预估伤害，汇总扣血按游戏统计。副本身份由装配变化推断，同名重复件可能无法区分。仅房主记录首领结果，中途离线或关闭统计可能丢失尾段。空白不代表失败。</p>':`
+ ${originKey!=='sim'?'<div class="inset"><b>'+modes[originKey]+'</b>　'+'全部历史按页读取，当前分析只统计所选页。席位按每场重新编号。</div><p>客户端按约 5 秒批次发送。命中链是本机施法轨迹和预估伤害，汇总扣血按游戏统计。副本身份由装配变化推断，同名重复件可能无法区分。仅房主记录首领结果，中途离线或关闭统计可能丢失尾段。空白不代表失败。</p>':`
  <div class="inset">${badge('模拟环境','orange')}　固定生成 32 场 · 四人 · 最长 120 分钟，团灭提前结束。模拟池含 ${sim.mods.length} 件常用模块，实机可识别 ${sim.registry.length} 件。沿用游戏模块费用、次数、起手上限和扭蛋公式。双手按单核心简化，区域、首领、金币流入、战斗与反馈为模拟。</div>
  <p><b>筛选范围</b><br>先按版本过滤，再取最近的场次。一场四人试玩计为 4 人局。版本 A 与 B 按 16 组相同地图种子配对，B 模拟增加修饰器错位提示。</p>
  <p><b>数据精度</b><br>装配与掉落按分钟记录。每分钟先结算战斗，再更新装配和资源。曲线按分钟或五分钟汇总。有效秒伤按期间有效伤害除以实际战斗秒数计算。构筑成型来自玩家标记。</p>
  <p><b>分析边界</b><br>模拟了部分模块和简化的奖励选择，不复刻完整战斗公式。相同玩家的多次试玩存在相关性，不能据此直接调整正式数值。</p>`}
- ${collaborating()?'<p><b>团队共享</b><br>同一数据集的复盘标记、问卷、核对状态、数值改动与实验保存在服务器。团队成员均可查看和编辑。导出可能包含补写内容。对比栏保留在当前浏览器。</p>':'<p><b>本机保存</b><br>新增复盘标记和实验记录保存在本浏览器的当前站点。“原始反馈”仅含即时和局后，默认另含本机补写。成型时点单独记录。导出采用所选范围，视图链接不携带本机内容。旧版标记独立保留。</p>'}
+ ${workspace?'<p><b>本机保存</b><br>复盘标记、问卷、核对状态、数值改动与实验保存在这台电脑的 tools-local/lab 文件夹。导出可能包含补写内容。对比栏保留在当前浏览器。</p>':'<p><b>本机保存</b><br>新增复盘标记和实验记录保存在本浏览器的当前站点。“原始反馈”仅含即时和局后，默认另含本机补写。成型时点单独记录。导出采用所选范围，视图链接不携带本机内容。旧版标记独立保留。</p>'}
  <button id="rawdata" class="btn">${icon('FileJson')} 下载筛选后明细 JSON</button>${!workspace&&readList('pawa.test.markers.1').length?'<button class="btn" id="oldmarks">导出旧版标记</button>':''}</div>`)
  if($('#oldmarks'))$('#oldmarks').onclick=()=>download(JSON.stringify(readList('pawa.test.markers.1')),'PAWA-旧版标记.json','application/json')
  $('#rawdata').onclick=()=>download(JSON.stringify(activeRuns),'PAWA-'+originKey+'-runs.json','application/json')
@@ -154,7 +144,7 @@ function search(){
  q.onkeydown=e=>{if(e.key==='Enter')results.querySelector('button')?.click()}
  render();q.focus()
 }
-const sources=()=>[['反馈',collaborating()?'反馈含团队':'反馈含本机'],['原始','原始反馈'],['即时','即时反馈'],['局后','局后回忆'],[collaborating()?'团队':'本机',collaborating()?'团队标记':'本机标记'],['推断','自动推断'],['全部','全部含推断']]
+const sources=()=>[['反馈','反馈含本机'],['原始','原始反馈'],['即时','即时反馈'],['局后','局后回忆'],['本机','本机标记'],['推断','自动推断'],['全部','全部含推断']]
 let markerKey,pinKey
 function readList(k){
  try{const a=JSON.parse(localStorage.getItem(k));return Array.isArray(a)?a:[]}catch{return []}
@@ -176,10 +166,10 @@ function saveList(k,list){
  try{localStorage.setItem(k,JSON.stringify(list));return true}catch{toast('浏览器存储不可用，本次修改未保存');return false}
 }
 function removeMark(key){
- const d=modal(collaborating()?'删除团队标记':'删除本机标记','<p>删除后无法恢复，原始记录不会改变。</p><div role="alert" class="negative"></div><div class="row" style="margin-top:16px"><button class="btn" id="cancel">取消</button><button class="btn primary" id="remove">删除标记</button></div>')
+ const d=modal('删除本机标记','<p>删除后无法恢复，原始记录不会改变。</p><div role="alert" class="negative"></div><div class="row" style="margin-top:16px"><button class="btn" id="cancel">取消</button><button class="btn primary" id="remove">删除标记</button></div>')
  d.querySelector('#cancel').onclick=()=>d.close()
  d.querySelector('#remove').onclick=async()=>{
-  if(await updateMarks(marks().filter(n=>n.key!==key),d)){d.close();refresh();toast(collaborating()?'已删除团队标记':'已删除本机标记')}
+  if(await updateMarks(marks().filter(n=>n.key!==key),d)){d.close();refresh();toast('已删除本机标记')}
  }
 }
 function mark(rid,pid,t){
@@ -188,18 +178,18 @@ function mark(rid,pid,t){
   <input name="t" type="number" required style="width:85px" min="0" max="${all.find(r=>r.id===rid).minutes}" value="${t}" aria-label="标记分钟">分钟</div>
   <label class="row">体验类型 <select name="type">${['爽点','挫败','发现','配合','疑似数值问题'].map(s=>'<option>'+s+'</option>').join('')}</select></label>
   <textarea name="text" maxlength="280" rows="4" placeholder="当时拿到了什么，想试什么，为什么改变选择？" aria-label="体验详情" required></textarea>
-  <div class="between"><span class="muted tiny">${collaborating()?'团队可见':'仅本机可见'} · 纳入反馈统计</span><button type="submit" class="btn primary">保存标记</button></div>
+  <div class="between"><span class="muted tiny">仅本机可见 · 纳入反馈统计</span><button type="submit" class="btn primary">保存标记</button></div>
  <div role="alert" class="negative"></div></form>`)
  d.querySelector('form').onsubmit=async e=>{
    e.preventDefault()
    const f=new FormData(e.target),text=f.get('text').trim()
    if(!text)return toast('请填写标记内容')
-   const row={rid,pid:+f.get('pid'),t:+f.get('t'),type:f.get('type'),key:Date.now(),text,source:collaborating()?'团队':'本机'}
+   const row={rid,pid:+f.get('pid'),t:+f.get('t'),type:f.get('type'),key:Date.now(),text,source:'本机'}
    if(!await updateMarks([...marks(),row],d))return
    if(!['反馈','全部',row.source].includes(filters.notes))filters.notes='反馈'
    d.close()
    refresh(page==='replay'?{rid,pid:row.pid,t:row.t,filter:'标记',listPage:0}:{})
-   toast(collaborating()?'标记已同步到团队':'已保存本机标记')
+   toast('已保存本机标记')
  }
 }
 const pins=()=>readList(pinKey).filter(x=>rawPlayer(x.rid,x.pid)&&Number.isInteger(x.t)&&x.t>=0&&x.t<rawPlayer(x.rid,x.pid).minutes.length).slice(0,4)
@@ -236,7 +226,7 @@ function viewHistory(y=window.scrollY){
 }
 async function copyView(){
  const url=location.href.split('#')[0]+route(page,current)
- try{await navigator.clipboard.writeText(url);toast(workspace?.viewer?'已复制视图定位，不含查看权限。':workspace?'已复制视图链接 · 团队成员登录后可查看':'已复制当前视图链接 · 不含本机备注和实验内容')}
+ try{await navigator.clipboard.writeText(url);toast('已复制当前视图链接 · 不含本机备注和实验内容')}
  catch{const d=modal('复制视图链接','<input readonly value="'+esc(url)+'" style="width:100%">');d.querySelector('input').select()}
 }
 function go(name,s={}){
@@ -288,9 +278,9 @@ function render(){
   }
  }
  const bind=ui.controls(c)
- const html=collaborating()&&!c.shared&&!['members','reports','archive'].includes(page)?
-   c.card('暂时无法读取协作记录','<p>请点上方同步重试，避免覆盖其他成员的修改。</p>'):
-   extraPage||activeRuns.length||c.shared&&page==='versions'?pages[page](c):c.card(status.error?'暂时无法读取记录':'还没有这类联机记录',`<div class="stack"><p>${status.error?esc(status.errorText||'请检查后台服务并刷新。'):originKey==='live'?'在大厅创建普通联机房并进入地图，保持匿名试玩记录开启。':'从测试房进入后，约 5 秒发送一批数据。'}数据写入后请${workspace?'同步':'刷新'}。</p><div class="row"><a class="btn primary" href="${workspace?'https://pawa.dev/':'http://127.0.0.1:18768/'+(originKey==='live'?'?play':'')}" target="_blank" rel="noopener">${workspace?'打开线上游戏':originKey==='live'?'进入普通联机房':'进入测试房'}</a>${c.btn('查看模拟样本',()=>changeSource('sim'))}</div></div>`)
+ const html=workspace&&!c.shared&&!['source','reports','archive'].includes(page)?
+   c.card('暂时无法读取本机记录','<p>请点上方同步重试。</p>'):
+   extraPage||activeRuns.length||c.shared&&page==='versions'?pages[page](c):c.card(status.error?'暂时无法读取记录':'还没有这类联机记录',`<div class="stack"><p>${status.error?esc(status.errorText||'请检查后台服务并刷新。'):'在线上游戏创建联机房并进入地图，保持游玩统计开启。数据写入后请同步。'}</p><div class="row"><a class="btn primary" href="https://pawa.dev/" target="_blank" rel="noopener">打开线上游戏</a>${c.btn('查看模拟样本',()=>changeSource('sim'))}</div></div>`)
  if(c.viewState){current={...current,...c.viewState};history.replaceState(viewHistory(),'',route(page,current))}
  const extra=page==='overview'&&c.report?'<button type="button" id="report" class="btn primary">'+icon('FileText',16)+' 试玩报告</button>':''
  const sideY=$('#side')?.scrollTop||0
@@ -308,13 +298,13 @@ function render(){
  <div><h1>${title}</h1><p class="muted">${page==='overview'&&activeRuns.length?activeRuns.at(-1).date.replaceAll('-','.')+' – '+activeRuns[0].date.replaceAll('-','.')+'　·　'+activeRuns.length+' 场试玩　·　'+activeRuns.reduce((n,r)=>n+r.players.length,0)+' 人局':subtitle}</p></div>
  <div class="row tools" ${extraPage?'hidden':''}>
  <label>${icon('Layers3',16)}<select id="version" aria-label="版本筛选">${['',...new Set(all.map(r=>r.version).sort())].map(v=>`<option value="${v}" ${filters.v===v?'selected':''}>${v?'版本 '+v:'全部版本'}</option>`).join('')}</select></label>
- <label>${icon('calendar',16)}<select id="recent" aria-label="场次筛选">${[32,16,8,4,1].map(t=>`<option value="${t}" ${t===filters.recent?'selected':''}>${t===32?(originKey==='sim'?'全部场次':workspace?'本页全部场次':'最近 32 场'):'最近 '+t+' 场'}</option>`).join('')}</select></label>
+ <label>${icon('calendar',16)}<select id="recent" aria-label="场次筛选">${[32,16,8,4,1].map(t=>`<option value="${t}" ${t===filters.recent?'selected':''}>${t===32?(originKey==='sim'?'全部场次':'本页全部场次'):'最近 '+t+' 场'}</option>`).join('')}</select></label>
  <label>${icon('note',15)}<select id="source-filter" aria-label="标记来源">${sources().map(([v,label])=>`<option value="${v}" ${filters.notes===v?'selected':''}>${label}</option>`).join('')}</select></label>
  <button type="button" class="btn" id="csv">${icon('download',16)} 导出 CSV</button>
  ${extra}
  </div></div>
- ${workspace?workspace.bar(originKey,status,range,page):''}
- ${c.isLive&&!extraPage?`<div class="inset between capture"><span>${badge(modes[originKey],originKey==='test'?'orange':'green')}　${all.length} / ${status.total||0} 场 · ${status.at} 读取　${status.warnings?status.warnings+' 份记录需检查 · ':''}席位仅在本局有效 · 实物按装配推定 · 命中链为客户端估算</span><div class="row">${workspace?'':`<button id="reload" class="btn small">${icon('refresh',14)} 刷新记录</button>`}<button class="btn small about">采集口径</button></div></div>`:''}
+ ${workspace?workspace.bar(originKey,status,range):''}
+ ${c.isLive&&!extraPage?`<div class="inset between capture"><span>${badge(modes[originKey],'green')}　${all.length} / ${status.total||0} 场 · ${status.at} 读取　${status.warnings?status.warnings+' 份记录需检查 · ':''}席位仅在本局有效 · 实物按装配推定 · 命中链为客户端估算</span><div class="row"><button class="btn small about">采集口径</button></div></div>`:''}
  <div id="view" class="stack">${html}</div>
  </div></main>`
  $('#side').scrollTop=sideY
@@ -331,19 +321,16 @@ function render(){
  $('#csv').title=rows?.length>1?'导出当前视图 '+(rows.length-1)+' 行':'当前筛选没有可导出的记录'
  if(rows?.length>1)$('#csv').insertAdjacentText('beforeend',' · '+(rows.length-1)+' 行')
  $('#dataset').onchange=e=>changeSource(e.target.value)
- if($('#reload'))$('#reload').onclick=async e=>{e.currentTarget.disabled=true;if(await dataset(originKey,true)){render();toast(status.error?'读取失败':'已刷新联机记录')}}
  if(workspace){
-   if($('#team-member'))$('#team-member').onclick=()=>go('members')
-   if($('#team-copy'))$('#team-copy').onclick=()=>workspace.copyTeam(route(page,current))
-   $('#team-out').onclick=workspace.logout
+   $('#lab-source').onclick=()=>go('source')
    $('#team-archive').onclick=()=>go('archive')
    if($('#team-reset'))$('#team-reset').onclick=()=>archive({},originKey,page)
-   $('#team-sync').onclick=async e=>{
+   $('#lab-sync').onclick=async e=>{
     if(workspace.busy)return
     e.currentTarget.disabled=true
     if(await dataset(originKey,true)){
      render()
-     toast(status.error||collaborating()&&!workspace.shared()?'部分记录暂时无法读取':'已同步最新记录')
+     toast(status.error||!workspace.shared()?'部分记录暂时无法读取':workspace.problem||'已同步最新记录')
     }
    }
    if(extraPage&&rows?.length>1){
@@ -364,13 +351,13 @@ function render(){
  cleanup=()=>{unbind?.();disconnect?.()}
 }
 async function loadState(){
- if(!booted||hosted&&!workspace?.active)return
+ if(!booted)return
  const [key,query]=location.hash.slice(1).split('?')
  const params=new URLSearchParams(query)
  const s=history.state
  const keyData=params.get('dataset')
- const source=hosted?(['sim','test','live'].includes(keyData)?keyData:'live'):local&&['test','live'].includes(keyData)?keyData:'sim'
- const next=hosted&&source!=='sim'?workspace.archiveParams(params):{}
+ const source=!workspace||keyData==='sim'?'sim':'live'
+ const next=source!=='sim'?workspace.archiveParams(params):{}
  if(!await dataset(source,false,next))return
  const target=params.get('run')||params.get('uid')?.match(/^S(\d+)-/)?.[1]
  if(workspace&&source!=='sim'&&/^\d+$/.test(target)&&!all.some(r=>r.id===+target)&&!next.id&&!workspacePages.has(key)){
@@ -396,25 +383,21 @@ async function loadState(){
  window.scrollTo(0,s?.y||0)
 }
 history.scrollRestoration='manual'
-window.addEventListener('popstate',()=>{if(!workspace?.hasLink)loadState()})
-window.addEventListener('hashchange',()=>{if(workspace?.hasLink)boot().catch(()=>toast('无法打开团队查看链接，请重试。'))})
+window.addEventListener('popstate',loadState)
 window.addEventListener('keydown',e=>{
- if(!booted||hosted&&!workspace?.active)return
+ if(!booted)return
  if(e.key==='Escape')document.body.classList.remove('open')
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!dialog.open)search()}
 })
 async function boot(){
- if(hosted){
-   if(!workspace){
-     const {createTeam}=await import('./team.js')
-     workspace=createTeam(ui,{toast,modal,download})
-   }
-   if(!await workspace.start())return
-   if(!booted)for(const [key,label,ic,description,fn] of workspace.pages){
-     workspacePages.add(key)
-     menu.push([key,label,ic,'团队研发',description])
-     pages[key]=fn
-   }
+ if(local){
+  const {createWorkspace}=await import('./workspace.js')
+  workspace=createWorkspace(ui,{toast,modal,download})
+  for(const [key,label,ic,description,fn] of workspace.pages){
+   workspacePages.add(key)
+   menu.push([key,label,ic,'记录',description])
+   pages[key]=fn
+  }
  }
  booted=true
  await loadState()

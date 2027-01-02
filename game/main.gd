@@ -186,8 +186,7 @@ func _joined() -> void:
 	elif Net.by_hand: ui.close_all()
 	Game.enter_room()
 	if Net.retrying(): Game.toast(Loc.f("Back in room {0}", [Net.room]), Kit.SUN); return
-	if Game.test_mode: Game.toast(Loc.t("All modules unlocked"), Kit.MINT, "", Loc.t("This room uses no save slot. Progress is not saved."))
-	else: Game.toast(Loc.t("Welcome back. Everything of yours in this world is still here.") if back else Loc.t("New world, fresh start. Your other worlds are safe."), Kit.MINT)
+	Game.toast(Loc.t("Welcome back. Everything of yours in this world is still here.") if back else Loc.t("New world, fresh start. Your other worlds are safe."), Kit.MINT)
 	Game.toast(Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
 
 func _begin() -> void:
@@ -209,7 +208,6 @@ func _begin() -> void:
 func to_title() -> void:
 	if Game.playing:
 		Game.poi.halt(); Game.drops.bank(); Game.save(); Net.leave(); Net.forget(); _end()
-	Game.leave_test()
 	if Game.world == "": Game.reset_profile()      # that run is over
 	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
