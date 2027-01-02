@@ -13,3 +13,6 @@ game/audio/fight_*.wav
 # copied here by build.sh
 game/data/changelog.md
 game/data/classic.bin
+# unpacked from hoa.glb by Godot when it imports the model
+game/art/hoa/hoa_HOA_*.png
+game/art/hoa/hoa_HOA_*.png.import
