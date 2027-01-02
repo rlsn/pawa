@@ -35,11 +35,47 @@ static func card(k: String) -> Array:
 		return [Loc.f("{0} + {1}", [Loc.t(a.name), Loc.t(b.name)]), Loc.f("Built into every {0} you have, now and later. It needs no slot and costs {1} mana, half of the usual.", [Loc.t(a.name), str(int(b.mana * Mods.OWN_MANA))]) + "\n" + Loc.t(b.desc)]
 	if k.begins_with("core:"):
 		var right := k.get_slice(":", 1) == "1"; var what := k.get_slice(":", 2); var p: Dictionary = Game.powers[int(right)].pot; var q := p.duplicate(true)
-		if not what in ["", "core", "mana"]: return [Loc.pot(p.name), Loc.t("For the potential in your right hand." if right else "For the potential in your left hand.") + "\n" + lesson(k.substr(7)) + ("\n" + Loc.t("Twice, because of the Power Contract.") if Floors.pays("core") else "")]
+		if not what in ["", "core", "mana"]: return _core(right, k.substr(7), p.name, 0, [], Floors.pays("core"))
 		for i in 2 if Floors.pays("core") else 1: Mods.charge(q)
-		return [Loc.f("{0} +{1}", [Loc.pot(p.name), q.up]), Loc.t("A stronger potential in your right hand." if right else "A stronger potential in your left hand.") + "\n" + Loc.f("Mana {0} to {1}, regeneration {2} to {3}, and shorter waits.", [p.mana, q.mana, p.regen, q.regen])]
+		return _core(right, "mana", p.name, q.up, [p.mana, q.mana, p.regen, q.regen], false)
 	if k == "idea": return [Loc.t("Your Own Idea"), Loc.t("Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.")]
 	return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])]
+static func _core(right: bool, what: String, name: String, up: int, v: Array, twice: bool) -> Array:
+	if what != "mana": return [Loc.pot(name), Loc.t("For the potential in your right hand." if right else "For the potential in your left hand.") + "\n" + lesson(what) + ("\n" + Loc.t("Twice, because of the Power Contract.") if twice else "")]
+	return [Loc.f("{0} +{1}", [Loc.pot(name), up]), Loc.t("A stronger potential in your right hand." if right else "A stronger potential in your left hand.") + "\n" + Loc.f("Mana {0} to {1}, regeneration {2} to {3}, and shorter waits.", v)]
+
+# ---- a choice that was no perk, once you have made it: see Game.picks. Wherever perks are shown it lies between them
+const LEARNT := {"mana": "a_mana", "slot": "a_cap", "cast": "a_casts", "affix": "a_affix"}
+static func pics(r: Dictionary) -> Array:
+	## What is on its card: what was changed, and what it got.
+	var k: String = r.get("m", r.k)
+	if k == "idea": return ["omg", ""]
+	if k.begins_with("merge:"): return [k.get_slice(":", 1), k.get_slice(":", 2)]
+	return [Icons.pot({"name": r.n, "rar": r.rar}) if r.has("n") else "pot", LEARNT.get(k.get_slice(":", 2), k.get_slice(":", 3))]
+static func told(r: Dictionary) -> Array:
+	## [name, what it did], as on the ticket back then, and what has become of it since.
+	if not r.k.begins_with("core:"): return card(r.get("m", r.k))
+	var right: bool = r.k.get_slice(":", 1) == "1"; var what: String = r.k.substr(7)
+	if not r.has("n"): return [Loc.t("Potential"), Loc.t("For the potential in your right hand." if right else "For the potential in your left hand.") + "\n" + lesson(what) + "\n" + Loc.t("An older version saved this game. It did not note which potential this was.")]
+	var c := _core(right, what, r.n, r.up, r.v, r.x2); var at := Game.whereabouts(r)
+	if at > 1: c[1] += "\n" + (Loc.t("That potential is in the bag now. This only works while it is in use.") if at == 2 else Loc.t("That potential is not carried any more, so this does nothing now."))
+	return c
+static func marks(r: Dictionary) -> Array:
+	## The coloured words under its name.
+	var out := [[label(r.k), tint(r.k)]]
+	if r.has("m"): out.append([Loc.t("Your Own Idea"), Kit.SUN])
+	if r.has("n"): var at := Game.whereabouts(r); if at >= 0: out.append([[Loc.f("Now: {0}", [Loc.t("On the left")]), Loc.f("Now: {0}", [Loc.t("On the right")]), Loc.t("In the bag"), Loc.t("Not carried")][at], [Kit.MINT, Kit.MINT, Color("c9d1e0"), Kit.RED][at]])
+	return out
+static func off(r: Dictionary) -> bool: return Game.whereabouts(r) > 1
+static func face(c: CanvasItem, q: Rect2, it, hv := 0.0) -> void:
+	## The small card of a perk (its id) or of a pick. Two pictures: what was changed, and in the corner what it got. Dim when it does nothing now, struck out when its potential is gone.
+	var s := q.size.x; q = q.grow(hv * 2.0)
+	if it is String: Kit.box(c, q, Color("241a52"), Color(tint(it), 0.65 + 0.35 * hv), 2, 7); c.draw_texture_rect(Icons.tex(icon(it)), q.grow(-s * 0.15), false); return
+	var col := tint(it.k); var a := 0.35 if off(it) else 1.0; var p := pics(it); Kit.box(c, q, Kit.q(col.darkened(0.7)), Kit.q(Color(col, (0.65 + 0.35 * hv) * (0.3 + 0.7 * a))), 2, 7)
+	if p[1] == "": c.draw_texture_rect(Icons.tex(p[0]), q.grow(-s * 0.15), false); return
+	c.draw_texture_rect(Icons.tex(p[0]), Rect2(q.position + Vector2(s, s) * 0.08, Vector2(s, s) * 0.64), false, Color(1, 1, 1, a)); var b := Rect2(q.end - Vector2(s, s) * 0.53, Vector2(s, s) * 0.48)
+	c.draw_circle(b.get_center(), s * 0.28, Kit.INK, true, -1, true); c.draw_texture_rect(Icons.tex(p[1]), b, false, Color(1, 1, 1, a))
+	if Game.whereabouts(it) == 3: c.draw_line(q.position + Vector2(4, s - 4), q.position + Vector2(s - 4, 4), Kit.RED, 2.5, true)
 static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
 func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; kept = []; show_up()
