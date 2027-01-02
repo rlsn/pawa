@@ -88,6 +88,7 @@ var pots: Array = []           # spare potentials
 var powers: Array[Power] = []
 var drinks := {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 var perks: Array = []
+var picks: Array = []          # what you chose after a boss that was no perk, see _noted. Only for showing it: nothing counts these
 var own := {}                  # module id -> modifiers merged into it, see Mods._grown
 var grow := {}                 # and that as one word, for the powers
 var grown := {"opinion": 0, "interest": 0}      # what two modules have learned in this run
@@ -135,6 +136,7 @@ var typing := false            # writing in the chat: keys are letters
 var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0, "five": 0.0}
 var peer_builds := {}
 var peer_perks := {}
+var peer_picks := {}           # peer id -> their picks
 var peer_powers := {}          # peer id -> [{pot, slots}, {pot, slots}], for looking at
 var peer_score := {}           # peer id -> [kills, deaths, coins, damage, what two modules have learned (see grown), and the late cap]
 var _score := []; var _score_t := 0.0
@@ -200,7 +202,7 @@ func _ready() -> void:
 
 func reset_profile() -> void:
 	dry = 999.0
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; skipped = 0; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; picks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; skipped = 0; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -339,7 +341,7 @@ func new_world() -> void:
 	Story.begin(); bosses_down = {}; Combat.I.clear(); drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
-	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
+	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "picks": picks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
 		"stations": stations, "bosses": my_bosses, "made_up": made_up, "skipped": skipped, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "grown": grown, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
@@ -363,11 +365,15 @@ func _unpack(t: String) -> void:
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
 	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); luck = int(d.get("luck", randi())); rerolls = maxi(int(d.get("rerolls", 0)), 0); passed = d.passed if d.get("passed") is Array else []; asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = float(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
-	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
+	var had := perks; var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	for k in grown: grown[k] = clampi(int(d.get("grown", {}).get(k, 0)) if d.get("grown", {}) is Dictionary else 0, 0, 100000)
 	_regrow(); Floors.clear(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
 	top = maxi(int(d.get("top", 0)), Floors.wave - 1); rec_from = int(d.get("rec_from", -1)); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); Awards.load_tally(d.get("tally")); inv = {}
+	if d.get("picks") is Array:
+		picks = d.picks.map(fair_pick).filter(func(r): return not r.is_empty())
+		for r in picks: r.at -= had.slice(0, r.at).filter(func(k): return k in gone).size()
+	else: _look_back()
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []
@@ -387,7 +393,7 @@ func _unpack(t: String) -> void:
 
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
 	if not p.has("v"): p["v"] = 2; p.delay = snappedf(maxf(p.delay * 0.6, 0.01), 0.01); p.rech = snappedf(maxf(p.rech * 0.5, 0.02), 0.01)      # from when delay and recharge ran at the same time
-	for k in ["rar", "casts", "mana", "regen", "cap", "up", "knows", "v"]: if p.has(k): p[k] = int(p[k])
+	for k in ["rar", "casts", "mana", "regen", "cap", "up", "knows", "v", "tag"]: if p.has(k): p[k] = int(p[k])
 	p["speed"] = float(p.get("speed", 1.0))      # shots of one speed, before 0.10.0
 	return p
 
@@ -420,7 +426,7 @@ func rebind(id: String, k: int) -> void:
 func end_session() -> void:
 	session += 1
 	for id in puppets: puppets[id].queue_free()
-	puppets.clear(); peer_builds.clear(); peer_perks.clear(); marks.clear()
+	puppets.clear(); peer_builds.clear(); peer_perks.clear(); peer_picks.clear(); marks.clear()
 	for k in buff: buff[k] = 0.0
 	if boss: boss = null; boss_changed.emit()
 
@@ -446,7 +452,7 @@ var lesson := {}               # the example from the guide being tried, see Gui
 
 func enter_practice() -> void:
 	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; refill(); immortal = true; lab_fly = false; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
-	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear(); Floors.plus = 0
+	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; picks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear(); Floors.plus = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
@@ -653,7 +659,7 @@ func peer_node(id: int) -> Node3D: return player if id == Net.my_id else puppets
 func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name
 func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "" and not Mods.spent(s)).map(Mods.base)) if id == Net.my_id else peer_builds.get(id, [])
 func my_build() -> Array:
-	return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)})]
+	return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)}), picks.slice(-PICKS).map(func(r): var q: Dictionary = r.merged({"st": whereabouts(r)}); q.erase("tag"); return q)]
 func _worn(l: Array) -> Dictionary:
 	var g := {}
 	for s in l: s = Mods.base(s); if grow.has(s): g[s] = grow[s]
@@ -663,7 +669,7 @@ func _on_build(f: int, a: Array) -> void:
 	if a.size() < 2 or not a[0] is Array or not a[1] is Array: return
 	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
 	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): var w := fair_power(q); if not w.is_empty(): w["grow"] = _words(q.get("grow")); l.append(w)
-	peer_powers[f] = l
+	peer_powers[f] = l; peer_picks[f] = a[3].slice(0, PICKS).map(fair_pick).filter(func(r): return not r.is_empty()).map(func(r): return r.merged({"st": -1})) if a.size() > 3 and a[3] is Array else []      # older versions say nothing about these
 	if f == Net.host_id and not made_up.is_empty(): recompute(); changed.emit()      # the bar for what you may do moved, see _late_cap
 static func fair_power(q) -> Dictionary:
 	## {pot, slots} as somebody else describes a power, or nothing when it makes no sense.
@@ -764,12 +770,78 @@ func fits_in(k: String) -> bool:      # could this module go into something in y
 func build_in(id: String, k: String) -> bool:
 	## Your own idea: a module out of the bag, and the bag has one less.
 	id = Mods.base(id); if ideas <= 0 or inv.get(k, 0) <= 0 or not Mods.is_shot(Mods.get_mod(id)) or not Mods.can_merge(id, k): return false
-	jot("idea", [id, Mods.base(k)]); ideas -= 1; inv[k] -= 1; if inv[k] <= 0: inv.erase(k)
+	jot("idea", [id, Mods.base(k)]); _thought("merge:%s:%s" % [id, Mods.base(k)]); ideas -= 1; inv[k] -= 1; if inv[k] <= 0: inv.erase(k)
 	_merged(id, Mods.base(k)); return true
 func _charged(i: int, what := "mana") -> void:
 	for k in 2 if Floors.pays("core") else 1: Mods.learn(powers[i].pot, what)
 	powers[i].set_pot(powers[i].pot); touch(); save(); Sfx.play("pickup_rare", 0.0)
 	toast(Loc.f("{0} is stronger now", [Loc.pot(powers[i].pot.name)]), Color("ffd23f"), Icons.pot(powers[i].pot), OverUi.lesson(what))
+
+# ---- what the choices after bosses were, for the cards on the build page
+const PICKS := 120             # as many as others are told about
+func _noted(k: String) -> void:
+	## Every choice leaves a card. Perks are one themselves. Of the others we keep what it said at the time, before anything changes: a potential grows on, and may be gone one day.
+	## k: the ticket. at: how many perks you had, so it can lie between them. For a potential also its name and grade, a number that it keeps (tag), what
+	## strength it came to (up), mana and regeneration before and after (v), and if it counted twice (x2). m: what your own idea became, see _thought.
+	if PERKS.has(k): return
+	var r := {"k": k, "at": perks.size()}
+	if k.begins_with("core:"):
+		var i := int(k.get_slice(":", 1)); var what := _lesson(k); var p: Dictionary = powers[i].pot; var q := p.duplicate(true); var twice := Floors.pays("core"); for n in 2 if twice else 1: Mods.learn(q, what)
+		if int(p.get("tag", 0)) == 0: p["tag"] = randi_range(1, 1 << 30)
+		r.merge({"k": "core:%d:%s" % [i, what], "n": p.name, "rar": p.rar, "tag": int(p.tag), "up": int(q.get("up", 0)), "v": [p.mana, q.mana, p.regen, q.regen], "x2": twice}, true)
+	picks.append(r)
+static func _lesson(k: String) -> String: var w := k.substr(7); return w if w != "" and Mods.can_learn(w) else "mana"
+func _thought(m: String) -> bool:
+	for r in picks: if r.k == "idea" and not r.has("m"): r["m"] = m; return true
+	return false
+func whereabouts(r: Dictionary) -> int:
+	## Where the potential of a pick is now: 0 and 1 in that hand, 2 in the bag, 3 not with you any more, -1 nobody knows. Of somebody else they have told us.
+	if r.has("st"): return r.st
+	var t: int = r.get("tag", 0); if t == 0: return -1
+	var has_it := func(p: Dictionary) -> bool: return int(p.get("tag", 0)) == t
+	for i in powers.size(): if has_it.call(powers[i].pot): return i
+	return 2 if pots.any(has_it) else 3
+static func shelf(ks: Array, ps: Array) -> Array:
+	## Perks (ids) and picks in the order they were chosen.
+	var out := []; var j := 0
+	for i in ks.size():
+		while j < ps.size() and ps[j].at <= i: out.append(ps[j]); j += 1
+		out.append(ks[i])
+	return out + ps.slice(j)
+static func fair_pick(q) -> Dictionary:
+	## A pick out of a save or from somebody else, or nothing when it makes no sense.
+	if not q is Dictionary or not q.get("k") is String or q.k.length() > 120: return {}
+	var num := func(v, top: float) -> int: return int(clampf(v, 0.0, top)) if (v is int or v is float) and is_finite(v) else 0
+	var fits := func(m) -> bool: return m is String and m.length() < 120 and m.begins_with("merge:") and m.count(":") == 2 and Mods.can_merge(m.get_slice(":", 1), m.get_slice(":", 2))
+	var r := {"k": q.k, "at": num.call(q.get("at"), 1e5)}
+	if fits.call(q.k): return r
+	if q.k == "idea": return r if not q.has("m") else r.merged({"m": q.m}) if fits.call(q.m) else {}
+	if not (q.k.begins_with("core:0:") or q.k.begins_with("core:1:")) or not Mods.can_learn(q.k.substr(7)): return {}
+	if q.get("n") is String and q.n.length() < 60 and q.get("v") is Array and q.v.size() == 4: r.merge({"n": q.n, "rar": num.call(q.get("rar"), 5.0), "up": num.call(q.get("up"), 1e9), "v": q.v.map(num.bind(1e15)), "x2": q.get("x2") is bool and q.x2, "tag": num.call(q.get("tag"), 1 << 30)})
+	if q.get("st") is int or q.get("st") is float: r["st"] = num.call(q.st + 1, 4.0) - 1
+	return r
+func _look_back() -> void:
+	## A save from before there were picks: as far as the diary and what is built into your modules can tell. Which potential it was nobody wrote down.
+	picks = []; var left := own.duplicate(true); var at := 0
+	var built := func(a, b) -> bool:
+		var l: Array = left.get(a, []); var i := l.find(b)
+		if i >= 0: l.remove_at(i)
+		return i >= 0
+	for e in diary:
+		if not e is Array or e.size() < 4 or not e[2] is String or not e[3] is String: continue
+		var k: String = e[3]
+		if e[2] == "idea":      # one you had used by then
+			if e.size() > 4 and built.call(k, e[4]) and not _thought("merge:%s:%s" % [k, e[4]]): picks.append({"k": "merge:%s:%s" % [k, e[4]], "at": at})
+		elif e[2] != "choice": continue
+		elif k in perks: at = mini(maxi(at, perks.find(k) + (3 if k == "mystery" else 1)), perks.size())
+		elif k.begins_with("merge:"):
+			if built.call(k.get_slice(":", 1), k.get_slice(":", 2)): picks.append({"k": k, "at": at})
+		elif k == "idea": picks.append({"k": k, "at": at})
+		elif k.begins_with("core:"): var r := fair_pick({"k": "core:%s:%s" % [k.get_slice(":", 1), _lesson(k)], "at": at}); if not r.is_empty(): picks.append(r)
+	var open := picks.filter(func(r): return r.k == "idea" and not r.has("m")); for r in open.slice(0, maxi(open.size() - ideas, 0)): picks = picks.filter(func(q): return not is_same(q, r))
+	var first := []; for a in left: for b in left[a]: first.append({"k": "merge:%s:%s" % [a, b], "at": 0})      # the diary does not go back that far
+	for i in ideas - open.size(): first.append({"k": "idea", "at": 0})
+	picks = first + picks
 
 # ------------------------------------------------------------------ one life
 ## At every difficulty: whoever goes down gets up when a friend helps. When nobody is left standing, the run is over and its save is gone.
@@ -1156,7 +1228,7 @@ func reroll(shown: Array) -> Array:
 
 func choose_perk(k: String) -> void:
 	jot("choice", [k, _asked[0], (Time.get_ticks_msec() - int(_asked[1])) / 1000])
-	var at := _nth(); deals = deals.filter(func(d): return d != at).map(func(d): return d - int(d > at)); owed = maxi(owed - 1, 0); dealt_at = 0; passed = []
+	var at := _nth(); deals = deals.filter(func(d): return d != at).map(func(d): return d - int(d > at)); owed = maxi(owed - 1, 0); dealt_at = 0; passed = []; _noted(k)
 	if k.begins_with("merge:"): _merged(k.get_slice(":", 1), k.get_slice(":", 2)); return
 	if k.begins_with("core:"): _charged(int(k.get_slice(":", 1)), k.get_slice(":", 2) + (":" + k.get_slice(":", 3) if k.count(":") > 2 else "")); return
 	if k == "idea": ideas += 1; tut.erase("idea"); toast(Loc.t("Your Own Idea"), Color("ffd23f"), "omg", Loc.f("Open your powers, go to a module in the bag and press {0}.", [Pad.cap("clear")]) if Pad.live() else Loc.t("Open your powers, point at a module in the bag and press J.")); Sfx.play("pickup_rare", 0.0); save(); return
@@ -1213,7 +1285,7 @@ func _peer_out(id: int) -> void:
 	if puppets.has(id):
 		if Net.online: event(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0"))
 		puppets[id].queue_free(); puppets.erase(id)
-	for d in [peer_builds, peer_perks, peer_powers, peer_score, backs]: d.erase(id)
+	for d in [peer_builds, peer_perks, peer_picks, peer_powers, peer_score, backs]: d.erase(id)
 
 func _add_puppet(id: int) -> void:
 	if puppets.has(id) or not Net.peers.has(id): return
@@ -1236,7 +1308,7 @@ func _apply_state(d: Dictionary) -> void:
 func enter_room() -> void:
 	## Called once connected while in the world.
 	for id in puppets.keys(): puppets[id].queue_free()
-	puppets.clear(); for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.clear()
+	puppets.clear(); for d in [peer_builds, peer_perks, peer_picks, peer_powers, peer_score]: d.clear()
 	for id in Net.peers: _add_puppet(id)
 	_renumber(); _ran_world = Net.is_host; if room_run == "": room_run = Net.world      # we came with a run of our own
 	Enemies.I.report_loot()

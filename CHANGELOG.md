@@ -1,11 +1,18 @@
 # Changelog
 
-## 0.25.2
+## 0.26.0
 
 **Drinks can be sold**
 - Sell drinks in the power editor the way you scrap modules: drag one onto the bin, or hold Alt and click it (LT and A on a controller). Each time sells one.
 - A drink brings 30% of its price, like a module. The card of a drink says how much, and Undo takes a sale back.
 - On a controller, LT and A also scrap modules when you do not let go of A at once.
+
+**Every choice after a boss leaves a card**
+- A stronger potential, a merger and Your Own Idea now lie between your perks, on your card and on the map page, in the order you chose them. Until now only perks did, and the others looked as if you had got nothing.
+- Violet is a potential, orange a merger. Point at one to see what it said when you chose it. A merger shows both modules, and Your Own Idea shows what you built in once you have used it.
+- The card of a potential turns dark while that potential is in your bag, and is struck out once you no longer carry it.
+- Your friends' cards show theirs as well.
+- Older saves get these cards back as far as the game wrote it down. It did not note which potential was made stronger, so those cards say that.
 
 **Healing friends**
 - New module: Get Well Soon, a common shot that heals every friend it hits for 1 HP. Multishots, damage multipliers, piercing and triggers work on friends as well.

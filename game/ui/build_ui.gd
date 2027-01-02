@@ -171,7 +171,7 @@ func _friends(dock: float) -> void:
 	if friend == 0: return
 	var c: Rect2 = cards[friend]; var col: Color = Game.HERO_COLORS[Game.puppets[friend].color % Game.HERO_COLORS.size()]; var x := c.end.x + 10.0; var w := clampf(dock - x - 14.0, 300.0, 430.0); var per := maxi(int((w - 34.0) / 45.0), 5); var ps: Array = Game.peer_powers.get(friend, []); var pk: Array = Game.peer_perks.get(friend, []).filter(func(k): return Game.PERKS.has(k))
 	var h := 48.0; for p in ps: h += 84.0 + ceili(maxi(p.slots.size() + gift_tiles(p.pot).size(), 1) / float(per)) * 45.0
-	if not pk.is_empty(): h += 34.0 + ceili(pk.size() / float(per + 1)) * 40.0
+	var al := Game.shelf(pk, Game.peer_picks.get(friend, [])); var rows := clampi(ceili(al.size() / float(per + 1)), 0, maxi(int((size.y - 54.0 - h) / 40.0), 1)); if rows > 0: h += 34.0 + rows * 40.0
 	var r := Rect2(x, clampf(c.position.y, 10.0, maxf(size.y - h - 10.0, 10.0)), w, h); Kit.plate(self, r, col, Color(Kit.PANEL, 0.95), 12); areas.append([r, "friendbox", 0]); Kit.text(self, r.position + Vector2(24, 32), Loc.f("{0}'s powers", [Game.name_of(friend)]), 20, Color.WHITE, "head", 0, w - 40); var y := r.position.y + 46.0
 	for i in ps.size():
 		if not ps[i].has("rech"):
@@ -187,9 +187,9 @@ func _friends(dock: float) -> void:
 		for k in sl.size(): var t: Rect2 = cell.call(k + f); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0, 1.0, pk.has("buffet")); Kit.grown(self, t, ps[i].get("grow", {}).get(Mods.base(sl[k]), "")); if o: tip = {"id": sl[k], "by": r, "endless": pk.has("buffet"), "word": ps[i].get("grow", {}).get(Mods.base(sl[k]), sl[k])}
 		y += ceili(maxi(sl.size() + f, 1) / float(per)) * 45.0 + 14.0
 	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
-	if pk.is_empty(): return
-	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
-	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
+	if al.is_empty(): return
+	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); _cards(al, Vector2(r.position.x + 24, y + 24), per + 1, rows, 40.0, 34.0, "look", r)
+
 
 static func _cents(v: float) -> String: return str(snappedf(v, 0.01)) if v < 100.0 else Kit.num(v)      # small steps have to show
 
@@ -565,10 +565,10 @@ func _pocket(q: Rect2, a: float, live: bool) -> void:
 
 const PERK_ROW := 7
 const PERK_ROWS := 4
-func _mine() -> Array: return [] if Game.practice else Game.perks.filter(func(k): return Game.PERKS.has(k))      # the practice room has them all on a shelf
+func _mine() -> Array: return [] if Game.practice else Game.shelf(Game.perks.filter(func(k): return Game.PERKS.has(k)), Game.picks)      # the practice room has them all on a shelf
 const SCORE_H := 50.0          # the part of your card over the perks
 func me_box() -> Rect2:
-	## Your own card, upper left, under a boss's health: how you are doing and every perk you have. The practice room keeps no score.
+	## Your own card, upper left, under a boss's health: how you are doing and everything you chose after a boss. The practice room keeps no score.
 	if not visible or Game.practice: return Rect2()
 	var rows := mini(ceili(_mine().size() / float(PERK_ROW)), PERK_ROWS); return Rect2(36, 40.0 if Game.boss == null else 130.0, Hud.CARD, SCORE_H + (rows * 34.0 + 11.0 if rows > 0 else 0.0))
 func own_end() -> float:
@@ -577,20 +577,24 @@ func own_end() -> float:
 	r = me_box(); return r.end.y + 8.0 if r.size.y > 0.0 else 0.0
 
 func _me(off: float) -> void:
-	## How you are doing in this run, the same numbers your friends' cards have, and below them your perks in the order you got them.
+	## How you are doing in this run, the same numbers your friends' cards have, and below them what you chose after bosses, in that order.
 	var r := me_box(); if r.size.y <= 0.0: return
 	r.position.x += off; Kit.plate(self, r, Game.HERO_COLORS[Game.color % Game.HERO_COLORS.size()]); areas.append([r, "me", 0])
 	Kit.text(self, r.position + Vector2(24, 21), Game.name_of(Net.my_id), 16, Color.WHITE, "bold", 0, r.size.x - 40); Hud.score(self, r.position + Vector2(22, 27), Game._my_score().slice(0, 2) + [Game.stats.dmg])
 	if _hot(Rect2(r.position, Vector2(r.size.x, SCORE_H))) and drag.is_empty(): tip = {"attr": Loc.t("Kills, deaths and damage dealt in this run"), "r": Rect2(r.position + Vector2(0, r.size.y + 34), r.size)}
-	var l := _mine(); var room := PERK_ROW * PERK_ROWS; var n := l.size() if l.size() <= room else room - 1
-	if not l.is_empty(): draw_line(r.position + Vector2(20, SCORE_H + 1), Vector2(r.end.x - 14, r.position.y + SCORE_H + 1), Color(1, 1, 1, 0.14), 2.0)
+	var l := _mine(); if l.is_empty(): return
+	draw_line(r.position + Vector2(20, SCORE_H + 1), Vector2(r.end.x - 14, r.position.y + SCORE_H + 1), Color(1, 1, 1, 0.14), 2.0)
+	_cards(l, r.position + Vector2(20, SCORE_H + 8.0), PERK_ROW, PERK_ROWS, 34.0, 29.0, "mine", r)
+func _cards(l: Array, o: Vector2, per: int, rows: int, step: float, sz: float, area: String, by: Rect2) -> void:
+	## Perks and picks, see Game.shelf. What there is no room for lies behind the last place. area: what it is for the mouse and the arrow keys.
+	var room := per * rows; var n := l.size() if l.size() <= room else room - 1
 	for i in mini(l.size(), room):
-		var q := Rect2(r.position + Vector2(20 + (i % PERK_ROW) * 34.0, SCORE_H + 8.0 + int(i / float(PERK_ROW)) * 34.0), Vector2(29, 29)); var on := _hot(q) and drag.is_empty()
+		var q := Rect2(o + Vector2((i % per) * step, int(i / float(per)) * step), Vector2(sz, sz)); var on := _hot(q) and drag.is_empty(); var perk: bool = l[i] is String
 		if i == n:
-			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1); areas.append([q, "mine", ""]); if on: tip = {"perks": l.slice(n), "by": r}
+			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1, sz - 4.0); areas.append([q, area, ""]); if on: tip = {"perks": l.slice(n), "by": by}
 			continue
-		var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(OverUi.tint(l[i]), 0.65 + 0.35 * hv), 2, 7); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-4), false); areas.append([q, "mine", l[i]])
-		if on: tip = {"perk": l[i], "by": r}
+		OverUi.face(self, q, l[i], _hv(area + str(i), on)); areas.append([q, area, l[i] if perk else "pick%d" % i])
+		if on: tip = {"perk" if perk else "pick": l[i], "by": by}
 func choose_box() -> Rect2:
 	## Under your own card, as long as there is something to choose.
 	return Rect2(36, me_box().end.y + 7.0, Hud.CARD, 46) if visible and Game.choices() > 0 else Rect2()
@@ -722,6 +726,10 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("mon"): var t: String = MuseumUi._mon_name(tip.mon); var tw := Kit.width(t, 16, "bold") + 26; var q := Vector2(clampf(mouse.x - tw * 0.5, dock + 6, S.x - tw - 6), mouse.y - 50); Kit.box(self, Rect2(q, Vector2(tw, 32)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, q + Vector2(tw * 0.5, 22), t, 16, Kit.INK, "bold", 1); return
 	if tip.has("perk"):
 		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), OverUi.tint(tip.perk), [[OverUi.label(tip.perk), OverUi.tint(tip.perk)]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
+	if tip.has("pick"):
+		var c := OverUi.told(tip.pick); var ch := 100.0 + Kit.wrap_h(c[1], 296.0, 17); var co := _tip_at(340.0, ch, dock); var ic := OverUi.pics(tip.pick); _tip_box(co, 340.0, ch, ic[0], c[0], OverUi.tint(tip.pick.k), OverUi.marks(tip.pick), c[1])
+		if ic[1] != "": draw_circle(co + Vector2(55, 53), 14.0, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(ic[1]), Rect2(co + Vector2(43, 41), Vector2(24, 24)), false)
+		return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("perks") or tip.has("gifts"): _rest_tip(dock); return
 	if tip.has("wx"): _wx_tip(dock); return
@@ -777,9 +785,16 @@ func _strip(o: Vector2, l: Array, w: float, head: String) -> void:
 		if l[i][1] > 1: Kit.text(self, q + Vector2(27, 26), "×%d" % l[i][1], 13, Kit.SUN, "bold")
 
 func _rest_tip(dock: float) -> void:
-	## The perks there was no room for, or the modules a potential always casts.
-	var l: Array = tip.perks.map(func(k): return [OverUi.icon(k), Loc.t(Game.PERKS[k][0])]) if tip.has("perks") else tip.gifts.map(func(q): return [q[0], _bonus([Mods.get_mod(q[0]).name, q[1]])]); var w := 300.0; var h := 24.0 + l.size() * 32.0; var o := _tip_at(w, h, dock); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Kit.q(Kit.SUN), 2, 14)
-	for i in l.size(): draw_texture_rect(Icons.tex(l[i][0]), Rect2(o + Vector2(16, 15 + i * 32), Vector2(24, 24)), false); Kit.text(self, o + Vector2(52, 33 + i * 32), l[i][1], 16, Color.WHITE, "bold", 0, w - 66)
+	## The perks and picks there was no room for, or the modules a potential always casts.
+	var l: Array = tip.perks if tip.has("perks") else tip.gifts; var rows := maxi(int((size.y - 44.0) / 32.0), 1); var wide := maxf(size.x - tip.by.end.x - 20.0, 200.0) if tip.has("perks") else 300.0
+	var cols := clampi(ceili(l.size() / float(rows)), 1, maxi(int(wide / 220.0), 1)); var w := minf(300.0 * cols, wide); var cw := w / cols; var over := maxi(l.size() - rows * cols + 1, 0) if l.size() > rows * cols else 0
+	var h := 24.0 + mini(ceili(l.size() / float(cols)), rows) * 32.0; var o := _tip_at(w, h, dock); rows = int((h - 24.0) / 32.0); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Kit.q(Kit.SUN), 2, 14)
+	for i in l.size() - over:
+		var at := o + Vector2(int(i / float(rows)) * cw, (i % rows) * 32.0); var it = l[i]
+		if not tip.has("perks"): draw_texture_rect(Icons.tex(it[0]), Rect2(at + Vector2(16, 15), Vector2(24, 24)), false); Kit.text(self, at + Vector2(52, 33), _bonus([Mods.get_mod(it[0]).name, it[1]]), 16, Color.WHITE, "bold", 0, cw - 66); continue
+		var c := OverUi.card(it) if it is String else OverUi.told(it); var dead: bool = it is Dictionary and OverUi.off(it); var ls: PackedStringArray = c[1].split("\n"); OverUi.face(self, Rect2(at + Vector2(14, 13), Vector2(28, 28)), it)
+		Kit.text(self, at + Vector2(52, 26), c[0], 15, Kit.DIM if dead else Color.WHITE, "bold", 0, cw - 62); Kit.text(self, at + Vector2(52, 40), OverUi.marks(it)[-1][0] if dead else ls[1] if it is Dictionary and it.k.begins_with("core:") else ls[-1], 12, Kit.RED.lightened(0.3) if dead else Kit.DIM, "body", 0, cw - 62)
+	if over > 0: Kit.text(self, o + Vector2(w - cw + 52, h - 24), "+%d" % over, 16, Kit.SUN, "num")
 
 func _wx_tip(dock: float) -> void:
 	## What the weather does, for how long, and which perks help. The ones you have are lit.
