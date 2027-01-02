@@ -250,6 +250,10 @@ func _physics_process(dt: float) -> void:
 	var from := center()
 	var incoming := velocity
 	move_and_slide()
+	var foe := Game.boss
+	if is_instance_valid(foe) and foe.hoa_hit and not dashing and not down and foe.mode != "charge" and foe.intro <= 0.0 and global_position.distance_squared_to(foe.global_position) < 144.0:
+		var push := foe.hoa_hit.separate(global_position, dt)
+		if push.length_squared() > 0.000001: move_and_collide(push)
 	if World.I.pasture.active:
 		for i in get_slide_collision_count():
 			var contact := get_slide_collision(i)
@@ -638,6 +642,13 @@ func _cam_ray(a: Vector3, b: Vector3) -> Dictionary:
 	## The camera stops at walls and at things big enough to fill the screen, not at every trunk and lamp post.
 	if Combat.I == null: return {}
 	var h: Dictionary = Combat.I._ray(a, b, 1); var to: Vector3 = h.position if h else b; var from := a
+	var foe := Game.boss
+	if is_instance_valid(foe) and foe.hoa_hit and a.distance_squared_to(foe.global_position) < 625.0:
+		var stop := foe.hoa_hit.cast(a, to, 0.09, true)
+		if stop.is_finite():
+			to = stop
+			h = {"position": stop, "normal": b.direction_to(a)}
+			if a.is_equal_approx(stop): return h
 	for i in 4:
 		var p: Dictionary = Combat.I._ray(from, to, 8)
 		if p.is_empty(): return h
