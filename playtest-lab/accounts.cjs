@@ -228,6 +228,21 @@ function createAccounts({home,origin,adminName=process.env.PAWA_LAB_ADMIN,setupH
   }
 
   const sessions=new Map()
+  // A link grants read access to anonymous play observations only. There is
+  // no shared developer password and no link material in the user database.
+  const viewer={username:'团队查看',role:'viewer'}
+  const sharingFile=file('sharing.json')
+  let grant=setupRequired()?null:readJson(sharingFile,null)
+  const digest=value=>crypto.createHash('sha256').update(value).digest()
+  const linkInfo=()=>({enabled:!!grant,createdAt:grant?.createdAt||null})
+  function changeLink(action){
+    const value=action==='rotate'?token():null
+    const next=value?{digest:digest(value).toString('hex'),createdAt:now()}:null
+    atomic(sharingFile,JSON.stringify(next))
+    grant=next
+    for(const [id,s] of sessions)if(s.user===viewer)sessions.delete(id)
+    return value?{...linkInfo(),token:value}:linkInfo()
+  }
   const cookie=secure?'__Secure-pawa_lab':'pawa_lab'
   function sid(req){
     const list=(req.headers.cookie||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(cookie+'='))
@@ -236,15 +251,16 @@ function createAccounts({home,origin,adminName=process.env.PAWA_LAB_ADMIN,setupH
   function session(req){
     const id=sid(req),s=sessions.get(id)
     if(!s)return null
-    if(s.expires<=Date.now()||lookup(s.user.username)!==s.user||s.user.disabled){
+    if(s.expires<=Date.now()||(s.user===viewer?!grant:lookup(s.user.username)!==s.user)||s.user.disabled){
       sessions.delete(id)
       return null
     }
     return s
   }
-  function requireUser(req,res){
+  function requireUser(req,res,allowView=false){
     const s=session(req)
     if(!s){json(res,401,{error:'请先登录开发者账号。'});return null}
+    if(s.user===viewer&&!allowView){json(res,403,{error:'查看链接不包含此权限。'});return null}
     return publicUser(s.user)
   }
   const sessionInfo=s=>({user:s?publicUser(s.user):null,csrf:s?.csrf||null,setupRequired:setupRequired(),adminName:setupRequired()?adminName||null:null})
@@ -288,7 +304,8 @@ function createAccounts({home,origin,adminName=process.env.PAWA_LAB_ADMIN,setupH
 
   const routes={
     session:['GET'],login:['POST'],setup:['POST'],logout:['POST'],password:['POST'],
-    users:['GET','POST'],team:['GET','PUT'],history:['GET']
+    users:['GET','POST'],team:['GET','PUT'],history:['GET'],
+    view:['POST'],sharing:['GET','POST']
   }
   async function route(req,res,key,query){
     const read=req.method==='GET'
@@ -299,6 +316,16 @@ function createAccounts({home,origin,adminName=process.env.PAWA_LAB_ADMIN,setupH
     }
     const s=session(req)
     if(key==='session')return sessionInfo(s)
+    if(key==='view'){
+      throttle('view:'+remote(req),60,60*1000)
+      const {token:value}=await readBody(req,1024)
+      check(typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value)&&grant&&
+        /^[a-f0-9]{64}$/.test(grant.digest)&&crypto.timingSafeEqual(digest(value),Buffer.from(grant.digest,'hex')),
+        '查看链接已失效，请向管理员获取新链接。',403)
+      const existing=session(req)
+      if(existing)return sessionInfo(existing)
+      return signIn(req,res,viewer)
+    }
     if(key==='setup'||key==='login'){
       if(key==='setup')check(setupRequired(),'管理员已初始化。',409)
       throttle('remote:'+remote(req),40,60*1000)
@@ -344,7 +371,8 @@ function createAccounts({home,origin,adminName=process.env.PAWA_LAB_ADMIN,setupH
     check(s,'请先登录开发者账号。',401)
     const current=s.user
     const stillAuthorized=()=>check(session(req)===s,'会话已过期，请重新登录。',401)
-    if(key==='users')check(current.role==='admin','仅管理员可管理账号。',403)
+    if(current===viewer)check(key==='logout','此会话只能查看匿名对局。',403)
+    if(key==='users'||key==='sharing')check(current.role==='admin','仅管理员可管理账号和查看链接。',403)
     let body
     if(!read){
       check(req.headers['x-csrf-token']===s.csrf,'登录状态已变化，请刷新页面。',403)
@@ -357,6 +385,13 @@ function createAccounts({home,origin,adminName=process.env.PAWA_LAB_ADMIN,setupH
       setCookie(res,'')
       audit('logout',current.username)
       return sessionInfo(null)
+    }
+    if(key==='sharing'){
+      if(read)return linkInfo()
+      check(['rotate','revoke'].includes(body.action))
+      const result=changeLink(body.action)
+      audit('link-'+body.action,current.username)
+      return result
     }
     if(key==='password'){
       const password=validatePassword(body.password)
